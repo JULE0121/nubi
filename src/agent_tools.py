@@ -5,6 +5,7 @@
 """
 
 from copy import deepcopy
+from src.itinerary import propose_itinerary_change
 import json
 from concurrent.futures import ThreadPoolExecutor
 from src.attractions import load_attractions
@@ -69,7 +70,7 @@ def recommend_places(
     }
 
 
-def execute_tool(name: str, arguments: dict, itinerary: list[dict]) -> dict:
+def execute_tool(name: str, arguments: dict, itinerary: list[dict], agent_state=None) -> dict:
     """허용한 도구만 실행한다. itinerary는 모델이 아닌 앱에서 전달한다.
 
     잘못된 호출 조건은 챗봇이 설명할 수 있도록 오류로 반환한다.
@@ -78,7 +79,13 @@ def execute_tool(name: str, arguments: dict, itinerary: list[dict]) -> dict:
     if not isinstance(arguments, dict):
         return {"ok": False, "error": "도구 인자는 딕셔너리여야 합니다."}
     try:
-        if name == "get_itinerary":
+        if name == "propose_itinerary_change":
+            if agent_state is None:
+                raise ValueError("대화의 추천 기록이 없습니다.")
+            if set(arguments) != {"schedule_id", "recommendation_rank"}:
+                raise ValueError("일정ID와 추천 순위만 전달해 주세요.")
+            result = propose_itinerary_change(arguments["schedule_id"], arguments["recommendation_rank"], itinerary, agent_state)
+        elif name == "get_itinerary":
             if arguments:
                 raise ValueError("일정 조회에는 추가 인자가 필요하지 않습니다.")
             result = get_itinerary(itinerary)
@@ -94,6 +101,12 @@ def execute_tool(name: str, arguments: dict, itinerary: list[dict]) -> dict:
             return {"ok": False, "error": f"지원하지 않는 도구입니다: {name}"}
     except (ValueError, TypeError) as error:
         return {"ok": False, "error": str(error)}
+    if agent_state is not None and name in ("recommend_places", "recommend_weather_places"):
+        agent_state["last_recommendation"] = {
+            "tool": name, "arguments": deepcopy(arguments), "items": deepcopy(result["items"]),
+            "snapshot": deepcopy(itinerary),
+        }
+        agent_state.pop("pending_change", None)
     return {"ok": True, "result": result}
 
 
