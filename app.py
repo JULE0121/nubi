@@ -1,4 +1,7 @@
 from html import escape
+from copy import deepcopy
+from uuid import uuid4
+from src.itinerary import ensure_schedule_ids, apply_itinerary_change
 from datetime import date, time, datetime
 
 import pandas as pd
@@ -238,7 +241,15 @@ for key, value in {
         st.session_state[key] = value
 
 
+ensure_schedule_ids(st.session_state.itinerary)
+if "agent_state" not in st.session_state:
+    st.session_state.agent_state = {}
+
+
 def clear_result():
+    st.session_state.agent_state = {}
+    st.session_state.design_recommendations = None
+    st.session_state.design_recommendation_source = None
     st.session_state.pop("weather_map_result", None)
     st.session_state.recommendation_result = None
     st.session_state.recommendation_conditions = None
@@ -271,12 +282,12 @@ theme_icons = {
 }
 
 
-if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 4:
+if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 5:
     old_chat = st.session_state.get("chat_session")
     st.session_state.chat_session = create_chat_session(
         history=old_chat.get_history() if old_chat else None
     )
-    st.session_state.chat_tools_version = 4
+    st.session_state.chat_tools_version = 5
 
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
@@ -300,13 +311,17 @@ def show_chatbot():
 
         # 요청 전 정상 대화만 보관한다. 실패한 도구 호출은 복원하지 않는다.
         previous_history = st.session_state.chat_session.get_history()
+        working_agent_state = deepcopy(st.session_state.agent_state)
+        working_agent_state.pop("pending_change", None)
         try:
             with st.spinner("NUBI가 답변을 작성하고 있어요..."):
                 answer = send_message(
                     st.session_state.chat_session,
                     user_query,
                     st.session_state.itinerary,
+                    working_agent_state,
                 )
+            st.session_state.agent_state = working_agent_state
 
             st.session_state.chat_messages.append({
                 "role": "assistant",
@@ -320,13 +335,46 @@ def show_chatbot():
             st.session_state.chat_session = create_chat_session(history=previous_history)
             # 실패한 질문만 제거하고 이전 답변과 여행 일정은 유지한다.
             st.session_state.chat_messages.pop()
-            if getattr(error, "code", None) in (503, 504):
+            error_code = getattr(error, "code", None)
+            if error_code == 429:
+                st.warning("Gemini 이용 한도를 초과했습니다(429). 잠시 후 재시도하거나 Google AI Studio에서 일일·분당 사용 한도를 확인해 주세요. 이전 대화와 일정은 유지했습니다.")
+                st.info("[Google AI Studio 사용량 확인](https://ai.dev/rate-limit) · ‘내 여행’의 날씨 조회와 추천 버튼은 Gemini 없이 사용할 수 있습니다.")
+            elif error_code in (401, 403):
+                st.error(f"Gemini 인증 또는 접근 권한 오류({error_code})입니다. API 키와 프로젝트 권한을 확인해 주세요.")
+            elif error_code == 404:
+                st.error("설정한 Gemini 모델을 찾을 수 없거나 사용할 수 없습니다(404).")
+            elif error_code == 400:
+                st.error("Gemini 요청 형식 또는 도구 설정 오류(400)입니다. 요청 설정을 확인해야 합니다.")
+            elif error_code in (503, 504):
                 st.warning("Gemini 응답이 지연되고 있어요. 이전 대화와 일정은 유지했습니다. 잠시 후 질문을 다시 보내 주세요.")
                 st.info("날씨만 바로 확인하려면 ‘내 여행’에서 일정을 선택하고 ‘선택한 일정 날씨 조회’를 눌러 주세요.")
             else:
-                st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__})")
+                st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__}, 코드: {error_code or '없음'})")
+
+    proposal = st.session_state.agent_state.get("pending_change")
+    if proposal:
+        st.subheader("일정 변경 확인")
+        st.write(f"{proposal['before']['날짜']} {proposal['before']['시간']}")
+        st.write(f"변경 전: {proposal['before']['관광지명']}")
+        st.write(f"변경 후: {proposal['after']['관광지명']}")
+        st.caption("날짜와 시간은 유지됩니다. 적용 버튼을 눌러야 저장됩니다.")
+        if st.button("변경 적용", key="confirm_agent_change"):
+            try:
+                st.session_state.itinerary = apply_itinerary_change(st.session_state.itinerary, proposal)
+                st.session_state.editor_version += 1
+                clear_result()
+                st.session_state.chat_session = create_chat_session()
+                st.session_state.chat_messages.append({"role": "assistant", "content": "일정 변경을 적용했습니다. 내 여행에서 확인할 수 있습니다. AI 대화 문맥은 새로 시작합니다."})
+                st.rerun()
+            except ValueError as error:
+                st.error(str(error))
+                st.session_state.agent_state.pop("pending_change", None)
+        if st.button("변경 취소", key="cancel_agent_change"):
+            st.session_state.agent_state.pop("pending_change", None)
+            st.rerun()
 
     if st.button("새 대화 시작", key="reset_chat"):
+        st.session_state.agent_state = {}
         st.session_state.chat_session = create_chat_session()
         st.session_state.chat_messages = []
         st.rerun()
@@ -477,7 +525,7 @@ if page == "지역 탐색":
 
                 if st.button("내 여행에 담기", key=f"save_{place_id}"):
                     st.session_state.itinerary.append({
-                        "날짜": date.today().isoformat(), "시간": "10:00",
+                        "일정ID": uuid4().hex, "날짜": date.today().isoformat(), "시간": "10:00",
                         "관광지ID": place_id, "관광지명": place_name,
                     })
                     st.session_state.editor_version += 1
@@ -562,7 +610,7 @@ elif page == "내 여행":
         add = st.form_submit_button("일정 추가")
     if add:
         st.session_state.itinerary.append({
-            "날짜": visit_date.isoformat(), "시간": visit_time.strftime("%H:%M"),
+            "일정ID": uuid4().hex, "날짜": visit_date.isoformat(), "시간": visit_time.strftime("%H:%M"),
             "관광지ID": selected_id, "관광지명": names[selected_id],
         })
         st.session_state.editor_version += 1
@@ -596,7 +644,7 @@ elif page == "내 여행":
                     if place_id is None:
                         raise ValueError("목록에 있는 관광지를 선택해 주세요.")
                     updated.append({
-                        "날짜": pd.Timestamp(row["날짜"]).date().isoformat(),
+                        "일정ID": uuid4().hex, "날짜": pd.Timestamp(row["날짜"]).date().isoformat(),
                         "시간": parsed_time.strftime("%H:%M"),
                         "관광지ID": place_id, "관광지명": names[place_id],
                     })
@@ -775,6 +823,6 @@ else:
     st.write("여행 일정을 이해하고 변경 이유를 설명하는 기능을 준비하고 있어요.")
     st.info(
         "Gemini가 저장된 일정과 방문 시간의 예보를 조회할 수 있습니다. "
-        "예보 기반 적합도와 대체 추천을 제공합니다. 대화를 통한 일정 변경은 아직 지원하지 않습니다."
+        "예보 기반 적합도와 대체 추천을 제공합니다. 채팅에서 변경안을 만든 뒤 변경 적용 버튼으로 일정을 바꿀 수 있습니다."
     )
     show_chatbot()
