@@ -5,6 +5,7 @@ import pandas as pd
 
 import streamlit as st
 
+from src.chatbot import create_chat_session, send_message
 from src.attractions import DATA_PATH, load_attractions
 from src.recommend import THEME_WEIGHT, DISTANCE_WEIGHT, recommend_attractions
 
@@ -265,6 +266,60 @@ theme_icons = {
 }
 
 
+if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 1:
+    st.session_state.chat_session = create_chat_session()
+    st.session_state.chat_messages = []
+    st.session_state.chat_tools_version = 1
+
+if "chat_messages" not in st.session_state:
+    st.session_state.chat_messages = []
+
+
+def show_chatbot():
+    for message in st.session_state.chat_messages:
+        with st.chat_message(message["role"]):
+            st.write(message["content"])
+
+    user_query = st.chat_input("NUBI에게 여행에 대해 물어보세요")
+
+    if user_query:
+        st.session_state.chat_messages.append({
+            "role": "user",
+            "content": user_query
+        })
+
+        with st.chat_message("user"):
+            st.write(user_query)
+
+        try:
+            with st.spinner("NUBI가 답변을 작성하고 있어요..."):
+                answer = send_message(
+                    st.session_state.chat_session,
+                    user_query,
+                    st.session_state.itinerary,
+                )
+
+            st.session_state.chat_messages.append({
+                "role": "assistant",
+                "content": answer
+            })
+
+            with st.chat_message("assistant"):
+                st.write(answer)
+
+        except Exception as error:
+            # 실패한 도구 호출이 다음 대화에 남지 않도록 세션을 다시 만든다.
+            st.session_state.chat_session = create_chat_session()
+            st.session_state.chat_messages = []
+            st.caption("오류로 대화 이력을 초기화했습니다. 여행 일정은 그대로입니다.")
+            st.error(f"Gemini 오류: {type(error).__name__}: {error}")
+
+    if st.button("새 대화 시작", key="reset_chat"):
+        st.session_state.chat_session = create_chat_session()
+        st.session_state.chat_messages = []
+        st.rerun()
+
+
 def change_region(region):
     st.session_state.explore_region = region
     st.session_state.visible_places = 6
@@ -477,11 +532,7 @@ if page == "지역 탐색":
                                 f"추천 점수 {candidate['추천점수']:.2f}"
                             )
 
-            st.text_input(
-                "NUBI에게 물어보기",
-                placeholder="Gemini 연결 후 대화할 수 있어요.",
-                disabled=True,
-            )
+            show_chatbot()
 
         st.caption("거리와 실내외 정보는 현재 CSV를 기준으로 표시합니다.")
 
@@ -674,8 +725,4 @@ else:
         "아직 Gemini와 날씨 API는 연결하지 않았습니다. "
         "지금은 ‘지역 탐색’에서 실제 추천 결과를 확인할 수 있습니다."
     )
-    st.text_input(
-        "여행 질문",
-        placeholder="예: 속초 일정에서 실내 관광지를 추천해줘",
-        disabled=True,
-    )
+    show_chatbot()
