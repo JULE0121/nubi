@@ -3,7 +3,10 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-from src.agent_tools import execute_tool, recommend_places
+from src.agent_tools import execute_tool, recommend_places, check_itinerary_weather, recommend_weather_places
+from src.weather_api import get_attraction_weather
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 
 system_instruction = """
@@ -15,7 +18,16 @@ system_instruction = """
 일정을 먼저 담거나 변경할 장소를 지정하도록 안내하세요.
 여러 일정 중 대상을 알 수 없으면 사용자에게 확인하세요.
 실내 요청에는 indoor_preference='실내'를 사용하세요.
-실시간 날씨 조회 도구는 없습니다. 비가 온다는 사용자 조건과 실제 예보를 구분하세요.
+날씨 질문은 get_attraction_weather로 실제 예보를 조회하세요. 저장된 일정은 먼저 조회하세요.
+내일 같은 상대 날짜는 전달된 한국 현재 시각을 기준으로 해석하고 일정 날짜와 비교하세요.
+요청 시각과 실제 예보 시각, 강수 누적 구간을 구분하세요.
+조회 불가나 결측은 그대로 설명하고 날씨를 지어내지 마세요.
+날씨를 답할 때 출처 [Open-Meteo](https://open-meteo.com/)를 표시하세요.
+날씨 적합도 확인은 check_itinerary_weather, 날씨에 맞는 대체 추천은 recommend_weather_places를 사용하세요.
+먼저 get_itinerary로 최신 일정의 관광지ID·날짜·시간을 확인하세요.
+판정과 이유는 도구 결과만 사용하세요. NUBI 자체 기준 v0.1이며 공식 특보나 안전 판정이 아닙니다.
+날씨 기반 추천은 상위 최대 20개 후보 중 조회한 결과임을 설명하세요. 일반 recommend_places에는 예보가 자동 반영되지 않습니다.
+실내 대체 후보를 요청하면 실내 조건으로 추천할 수 있지만 안전을 보장하지 마세요.
 month는 사용자가 명시적으로 요청한 과거 월별 규칙 테스트에만 사용하세요.
 여행 날짜를 month로 자동 변환하지 마세요.
 도구 결과의 날씨 기준, 직선거리, 빈 후보와 오류를 사실대로 설명하세요.
@@ -29,15 +41,16 @@ def get_client():
     return genai.Client(
         api_key=st.secrets["GEMINI_API_KEY"],
         http_options=types.HttpOptions(
-            timeout=30000, retry_options=types.HttpRetryOptions(attempts=1),
+            timeout=60000, retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
 
 
-def create_chat_session():
+def create_chat_session(history=None):
     client = get_client()
     return client.chats.create(
         model="gemini-3.5-flash",
+        history=history,
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
             tools=[
@@ -47,6 +60,9 @@ def create_chat_session():
                     parameters={"type": "OBJECT", "properties": {}},
                 )]),
                 recommend_places,
+                check_itinerary_weather,
+                recommend_weather_places,
+                get_attraction_weather,
             ],
             # 실행은 아래 execute_tool에서 직접 처리해서 최신 일정을 전달한다.
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
@@ -56,7 +72,8 @@ def create_chat_session():
 
 def send_message(chat_session, user_query, itinerary):
     """질문 → 도구 실행 → 결과 전달 → 최종 답변 순서로 처리한다."""
-    response = chat_session.send_message(user_query)
+    now = datetime.now(ZoneInfo("Asia/Seoul")).isoformat()
+    response = chat_session.send_message(f"한국 현재 시각: {now}\n사용자 질문: {user_query}")
     for _ in range(5):
         calls = response.function_calls
         if not calls:
