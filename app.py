@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from src.chatbot import create_chat_session, send_message
+from src.map_view import show_recommendation_map
 from src.weather_api import get_attraction_weather
 from src.weather import judge_hourly
 from src.agent_tools import recommend_weather_places
@@ -238,6 +239,7 @@ for key, value in {
 
 
 def clear_result():
+    st.session_state.pop("weather_map_result", None)
     st.session_state.recommendation_result = None
     st.session_state.recommendation_conditions = None
 
@@ -629,6 +631,11 @@ elif page == "내 여행":
             if st.button("날씨를 반영한 대체 장소 추천"):
                 with st.spinner("최대 20개 후보의 방문 시간 예보를 확인하고 있어요..."):
                     weather_result = recommend_weather_places(item["관광지ID"], item["날짜"], item["시간"])
+                st.session_state.weather_map_result = {"context": schedule_context, "result": weather_result}
+            stored_weather = st.session_state.get("weather_map_result")
+            if stored_weather and stored_weather["context"] == schedule_context:
+                weather_result = stored_weather["result"]
+                show_recommendation_map(attraction_id, weather_result["items"], key="weather_recommendation_map")
                 original = weather_result["source"]["suitability"]
                 st.write(f"기존 관광지: {original['판정']}")
                 st.write(" / ".join(original["이유"]))
@@ -735,6 +742,11 @@ elif page == "내 여행":
             if previous["attraction_id"] is not None:
                 columns["테마유사도"] = "테마 유사도"
             columns["추천점수"] = "추천 점수"
+            show_recommendation_map(
+                previous["attraction_id"], result.to_dict("records"), key="recommendation_map",
+                user_location=(previous["user_lat"], previous["user_lon"])
+                if previous["location_mode"] in ("current", "both") else None,
+            )
             st.dataframe(result[list(columns)].rename(columns=columns).round(2), hide_index=True)
             st.caption("거리는 좌표로 계산한 값이며 실제 도로 이동거리와 다릅니다.")
         with st.expander("추천 기준 보기"):
