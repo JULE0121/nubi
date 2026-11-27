@@ -109,7 +109,7 @@ def recommend_attractions(
             theme: get_theme_similarity(source["테마명"], theme)
             for theme in candidates["테마명"].unique()
         }
-        candidates["테마유사도"] = candidates["테마명"].map(theme_scores)
+        candidates["테마유사도"] = candidates["테마명"].map(theme_scores).astype(float)
         candidates["추천점수"] = THEME_WEIGHT * candidates["테마유사도"] + DISTANCE_WEIGHT * candidates["거리점수"]
     else:
         candidates["테마유사도"] = float("nan")
