@@ -6,6 +6,9 @@ import pandas as pd
 import streamlit as st
 
 from src.chatbot import create_chat_session, send_message
+from src.weather_api import get_attraction_weather
+from src.weather import judge_hourly
+from src.agent_tools import recommend_weather_places
 from src.attractions import DATA_PATH, load_attractions
 from src.recommend import THEME_WEIGHT, DISTANCE_WEIGHT, recommend_attractions
 
@@ -266,10 +269,12 @@ theme_icons = {
 }
 
 
-if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 1:
-    st.session_state.chat_session = create_chat_session()
-    st.session_state.chat_messages = []
-    st.session_state.chat_tools_version = 1
+if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 4:
+    old_chat = st.session_state.get("chat_session")
+    st.session_state.chat_session = create_chat_session(
+        history=old_chat.get_history() if old_chat else None
+    )
+    st.session_state.chat_tools_version = 4
 
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
@@ -291,6 +296,8 @@ def show_chatbot():
         with st.chat_message("user"):
             st.write(user_query)
 
+        # 요청 전 정상 대화만 보관한다. 실패한 도구 호출은 복원하지 않는다.
+        previous_history = st.session_state.chat_session.get_history()
         try:
             with st.spinner("NUBI가 답변을 작성하고 있어요..."):
                 answer = send_message(
@@ -308,11 +315,14 @@ def show_chatbot():
                 st.write(answer)
 
         except Exception as error:
-            # 실패한 도구 호출이 다음 대화에 남지 않도록 세션을 다시 만든다.
-            st.session_state.chat_session = create_chat_session()
-            st.session_state.chat_messages = []
-            st.caption("오류로 대화 이력을 초기화했습니다. 여행 일정은 그대로입니다.")
-            st.error(f"Gemini 오류: {type(error).__name__}: {error}")
+            st.session_state.chat_session = create_chat_session(history=previous_history)
+            # 실패한 질문만 제거하고 이전 답변과 여행 일정은 유지한다.
+            st.session_state.chat_messages.pop()
+            if getattr(error, "code", None) in (503, 504):
+                st.warning("Gemini 응답이 지연되고 있어요. 이전 대화와 일정은 유지했습니다. 잠시 후 질문을 다시 보내 주세요.")
+                st.info("날씨만 바로 확인하려면 ‘내 여행’에서 일정을 선택하고 ‘선택한 일정 날씨 조회’를 눌러 주세요.")
+            else:
+                st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__})")
 
     if st.button("새 대화 시작", key="reset_chat"):
         st.session_state.chat_session = create_chat_session()
@@ -501,7 +511,7 @@ if page == "지역 탐색":
             )
 
             st.caption(
-                "AI 대화는 연결 준비 중입니다. "
+                "AI 대화에서 저장된 일정과 방문 시간의 예보를 조회할 수 있습니다. "
                 "아래 추천은 기존 Python 알고리즘의 계산 결과입니다."
             )
 
@@ -616,6 +626,36 @@ elif page == "내 여행":
             attraction_id = item["관광지ID"]
             schedule_context = (index, item["날짜"], item["시간"], attraction_id)
             st.caption("선택한 일정의 대체 후보를 찾습니다. 일정은 자동으로 변경하지 않습니다.")
+            if st.button("날씨를 반영한 대체 장소 추천"):
+                with st.spinner("최대 20개 후보의 방문 시간 예보를 확인하고 있어요..."):
+                    weather_result = recommend_weather_places(item["관광지ID"], item["날짜"], item["시간"])
+                original = weather_result["source"]["suitability"]
+                st.write(f"기존 관광지: {original['판정']}")
+                st.write(" / ".join(original["이유"]))
+                st.caption("반경 30km · 최대 5곳 · 보통 후보 보충 · NUBI 자체 기준 v0.1")
+                if not weather_result["items"]:
+                    st.info("조건에 맞는 날씨 추천 후보가 없습니다. 예보 조회 상태와 방문 날짜를 확인하세요.")
+                for candidate in weather_result["items"]:
+                    st.write(f"{candidate['관광지명']} · {candidate['날씨적합도']} · {candidate['거리_km']:.1f}km")
+                    st.caption(" / ".join(candidate["suitability"]["이유"]))
+                st.caption("출처: [Open-Meteo](https://open-meteo.com/) · 예보를 조회한 상위 후보 내 추천입니다. 일정은 자동으로 바꾸지 않습니다.")
+            if st.button("선택한 일정 날씨 조회"):
+                with st.spinner("방문 시간의 예보를 조회하고 있어요..."):
+                    forecast = get_attraction_weather(item["관광지ID"], item["날짜"], item["시간"])
+                st.caption("날씨 출처: [Open-Meteo](https://open-meteo.com/)")
+                if forecast["status"] == "unavailable":
+                    st.info(forecast["message"])
+                else:
+                    st.write(f"{forecast['관광지명']} · {forecast['weather_description']}")
+                    st.caption(f"방문: {forecast['requested_time']} / 예보: {forecast['forecast_time']}")
+                    weather_labels = {"temperature_2m": "기온", "precipitation_probability": "강수 확률",
+                                      "precipitation": "총 강수량", "rain": "비", "snowfall": "강설량",
+                                      "wind_speed_10m": "풍속"}
+                    st.dataframe(pd.DataFrame([
+                        {"항목": label, "값": "자료 없음" if forecast["values"][key] is None else str(forecast["values"][key]),
+                         "단위": forecast["units"][key]} for key, label in weather_labels.items()
+                    ]), hide_index=True)
+                    st.caption("강수량·강수 확률·강설량은 표시된 예보 시각 이전 1시간 기준입니다. 적합도는 공식 특보가 아닌 NUBI 자체 기준 v0.1입니다.")
         else:
             attraction_id = st.selectbox("기준 관광지", list(labels), format_func=labels.get)
 
@@ -722,7 +762,7 @@ else:
     st.header("✦ NUBI AI")
     st.write("여행 일정을 이해하고 변경 이유를 설명하는 기능을 준비하고 있어요.")
     st.info(
-        "아직 Gemini와 날씨 API는 연결하지 않았습니다. "
-        "지금은 ‘지역 탐색’에서 실제 추천 결과를 확인할 수 있습니다."
+        "Gemini가 저장된 일정과 방문 시간의 예보를 조회할 수 있습니다. "
+        "예보 기반 적합도와 대체 추천을 제공합니다. 대화를 통한 일정 변경은 아직 지원하지 않습니다."
     )
     show_chatbot()
