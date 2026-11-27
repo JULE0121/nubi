@@ -6,8 +6,12 @@
 
 from copy import deepcopy
 import json
+from concurrent.futures import ThreadPoolExecutor
+from src.attractions import load_attractions
+from src.weather import judge_hourly, HOURLY_VERSION
 
 from src.recommend import recommend_attractions
+from src.weather_api import get_attraction_weather
 
 
 def get_itinerary(itinerary: list[dict]) -> dict:
@@ -78,6 +82,12 @@ def execute_tool(name: str, arguments: dict, itinerary: list[dict]) -> dict:
             if arguments:
                 raise ValueError("일정 조회에는 추가 인자가 필요하지 않습니다.")
             result = get_itinerary(itinerary)
+        elif name == "get_attraction_weather":
+            result = get_attraction_weather(**arguments)
+        elif name == "check_itinerary_weather":
+            result = check_itinerary_weather(**arguments)
+        elif name == "recommend_weather_places":
+            result = recommend_weather_places(**arguments)
         elif name == "recommend_places":
             result = recommend_places(**arguments)
         else:
@@ -85,3 +95,54 @@ def execute_tool(name: str, arguments: dict, itinerary: list[dict]) -> dict:
     except (ValueError, TypeError) as error:
         return {"ok": False, "error": str(error)}
     return {"ok": True, "result": result}
+
+
+def check_itinerary_weather(attraction_id: str, visit_date: str, visit_time: str) -> dict:
+    """실제 관광지ID와 방문 날짜(YYYY-MM-DD)·시간(HH:MM)의 예보와 적합도를 반환한다."""
+    places = load_attractions()
+    selected = places[places["관광지ID"] == attraction_id]
+    if selected.empty:
+        raise ValueError(f"관광지를 찾을 수 없습니다: {attraction_id}")
+    forecast = get_attraction_weather(attraction_id, visit_date, visit_time)
+    return {"forecast": forecast, "suitability": judge_hourly(forecast, selected.iloc[0]["실내구분"])}
+
+
+def recommend_weather_places(
+    attraction_id: str, visit_date: str, visit_time: str,
+    top_n: int = 5, max_distance_km: float = 30.0,
+    indoor_preference: str | None = None, include_normal: bool = True,
+) -> dict:
+    """방문 시간의 후보별 예보로 필터링하여 추천한다. 일정은 변경하지 않는다.
+
+    기존 테마·거리 점수 상위 20곳만 조회한다. 적합 우선이며 부족할 때만 보통으로 보충한다.
+    부적합·판단보류는 제외한다. 날짜는 YYYY-MM-DD, 시간은 한국 HH:MM이다.
+    """
+    if isinstance(top_n, bool) or not isinstance(top_n, int) or not 1 <= top_n <= 10:
+        raise ValueError("추천 개수는 1~10 사이의 정수여야 합니다.")
+    if not isinstance(include_normal, bool):
+        raise ValueError("보통 후보 포함 여부는 True 또는 False여야 합니다.")
+    source = check_itinerary_weather(attraction_id, visit_date, visit_time)
+    if source["forecast"]["status"] == "unavailable":
+        return {"source": source, "items": [], "count": 0, "message": "원래 일정의 예보를 조회할 수 없어 날씨 기반 추천을 진행하지 않았습니다."}
+    candidates = recommend_attractions(
+        attraction_id, top_n=20, max_distance_km=max_distance_km, indoor_preference=indoor_preference,
+    )
+    rows = json.loads(candidates.to_json(orient="records", force_ascii=False))
+    def assess(row):
+        forecast = get_attraction_weather(row["관광지ID"], visit_date, visit_time)
+        judgement = judge_hourly(forecast, row["실내구분"])
+        return {**row, "날씨적합도": judgement["판정"], "suitability": judgement, "forecast": forecast}
+    # 한 번에 최대 4개 요청. map은 기존 점수 순서를 유지한다.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        checked = list(pool.map(assess, rows))
+    suitable = [r for r in checked if r["날씨적합도"] == "적합"]
+    normal = [r for r in checked if r["날씨적합도"] == "보통"] if include_normal else []
+    items = (suitable + normal)[:top_n]
+    return {
+        "source": source, "count": len(items), "items": items,
+        "checked_count": len(checked),
+        "excluded_counts": {label: sum(r["날씨적합도"] == label for r in checked) for label in ("부적합", "판단보류")},
+        "scope": "거리·테마 점수 상위 최대 20곳 안에서 후보별 예보를 확인했습니다. 전체 관광지의 최적 결과를 보장하지 않습니다.",
+        "message": "적합 우선, 같은 판정에서는 기존 테마·거리 점수순입니다. 일정은 변경하지 않았습니다.",
+        "source_url": "https://open-meteo.com/", "rule_version": HOURLY_VERSION,
+    }
