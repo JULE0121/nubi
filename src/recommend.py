@@ -8,7 +8,7 @@ import pandas as pd
 from math import isfinite
 from numbers import Real
 
-from src.attractions import load_attractions
+from src.attractions import load_attractions, ATTRACTION_ALIASES
 from src.distance import calculate_distance
 from src.similarity import get_theme_similarity
 from src.weather import get_monthly_suitability
@@ -73,7 +73,9 @@ def recommend_attractions(
     if location_mode in ("itinerary", "both") and source is None:
         raise ValueError("기존 일정의 관광지ID가 필요합니다.")
 
-    candidates = attractions[attractions["관광지ID"] != attraction_id].copy()
+    source_id = ATTRACTION_ALIASES.get(attraction_id, attraction_id)
+    candidates = attractions[~attractions['관광지ID'].isin(ATTRACTION_ALIASES)].copy()
+    candidates = candidates[candidates['관광지ID'] != source_id].copy()
     if indoor_preference is not None:
         candidates = candidates[candidates["실내구분"] == indoor_preference].copy()
 
@@ -135,17 +137,17 @@ MIN_HISTORY_COVERAGE = 0.5
 def load_daily_history():
     root = Path(__file__).resolve().parent.parent
     daily = pd.read_csv(root / 'data/processed/weather_suitability_daily.csv')
-    observed = pd.read_csv(root / 'data/processed/asos_daily_observed.csv',
-                           dtype={'원본확인': 'boolean'})
-    keys = ['지점', '일시']
-    if observed.duplicated(keys).any() or daily.duplicated(['관광지ID', '일시']).any():
-        raise ValueError('일별 자료의 관광지·관측소·날짜 중복을 확인해 주세요.')
-    daily = daily.merge(observed, on=keys, how='left', validate='many_to_one')
+
     daily['일시'] = pd.to_datetime(daily['일시'])
-    daily['사용가능'] = daily['원본확인'].eq(True)
-    # 실내 판정은 기상값이 아닌 실내 활동 가정에 따른다.
-    daily.loc[daily['실내구분'] == '실내', '사용가능'] = True
-    daily['사용가능'] &= daily['날씨적합도'].isin(['적합', '보통', '부적합'])
+
+    if daily.duplicated(['관광지ID', '일시']).any():
+        raise ValueError('일별 자료의 관광지와 날짜 중복을 확인해 주세요.')
+
+    # KNIME 판정 결과 중 판단보류를 제외하고 사용
+    daily['사용가능'] = daily['날씨적합도'].isin(
+        ['적합', '보통', '부적합']
+    )
+
     return daily
 
 
@@ -183,7 +185,8 @@ def recommend_trip_candidates(region, visit_date, preferred_theme=None,
         raise ValueError('관광지 자료에 있는 시군을 지정해 주세요. 예: 강릉, 속초')
     if preferred_theme is not None and preferred_theme not in places['테마명'].unique():
         raise ValueError('선호 테마는 ' + ', '.join(sorted(places['테마명'].unique())))
-    candidates = candidates[~candidates['관광지ID'].isin(excluded_ids or [])].copy()
+    excluded = [ATTRACTION_ALIASES.get(place_id, place_id) for place_id in (excluded_ids or [])]
+    candidates = candidates[~candidates['관광지ID'].isin(list(ATTRACTION_ALIASES) + excluded)].copy()
     candidates = candidates[candidates['위도(도)'].between(-90, 90)
                             & candidates['경도(도)'].between(-180, 180)].copy()
     candidates['테마유사도'] = 1.0
