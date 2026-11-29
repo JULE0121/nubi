@@ -77,3 +77,27 @@ class RecommendationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HistoricalRecommendationTests(unittest.TestCase):
+    def test_history_changes_score_without_penalizing_missing(self):
+        from unittest.mock import patch
+        import pandas as pd
+        from src.recommend import recommend_trip_candidates
+        baseline = recommend_trip_candidates('강릉', '2090-12-01')
+        place_id = baseline.iloc[-1]['관광지ID']
+        history = pd.DataFrame([{'관광지ID': place_id, '과거적합비율': 1.,
+                                 '사용일수': 62, '전체기록일수': 62, '제외일수': 0}])
+        with patch('src.recommend.get_history_scores', return_value=history):
+            ranked = recommend_trip_candidates('강릉', '2090-12-01')
+        self.assertEqual(ranked.iloc[0]['관광지ID'], place_id)
+        missing = ranked[ranked['과거적합비율'].isna()]
+        self.assertTrue(missing['기본점수'].eq(missing['추천점수']).all())
+
+    def test_imputed_days_excluded_from_history(self):
+        from src.recommend import load_daily_history, get_history_scores
+        daily = load_daily_history()
+        outdoor_missing = daily['실내구분'].eq('실외') & ~daily['원본확인'].eq(True)
+        self.assertFalse(daily.loc[outdoor_missing, '사용가능'].any())
+        scores = get_history_scores('2090-12-01')
+        self.assertTrue((scores['사용일수'] <= scores['전체기록일수']).all())
