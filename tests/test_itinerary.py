@@ -48,3 +48,93 @@ class ItineraryTests(unittest.TestCase):
         ensure_schedule_ids(self.trip);self.assertEqual(self.trip[0]['일정ID'],self.sid)
         self.trip.append(deepcopy(self.trip[0]));ensure_schedule_ids(self.trip)
         self.assertNotEqual(self.trip[0]['일정ID'],self.trip[1]['일정ID'])
+
+
+class GeneratedItineraryTests(unittest.TestCase):
+    def test_future_plan_and_confirm(self):
+        from src.agent_tools import generate_itinerary
+        from src.itinerary import save_itinerary_draft
+        result = generate_itinerary('강릉', '2090-12-01', '2090-12-05', '자연/힐링')
+        self.assertEqual(result['count'], 15)
+        self.assertEqual(len({row['관광지ID'] for row in result['items']}), 15)
+        self.assertEqual(len({row['날짜'] for row in result['items']}), 5)
+        state = {}
+        trip = []
+        with patch('src.agent_tools.generate_itinerary', return_value=result):
+            response = execute_tool('generate_itinerary', {}, trip, state)
+        self.assertTrue(response['ok'])
+        self.assertEqual(trip, [])
+        saved = save_itinerary_draft(trip, state['pending_itinerary'])
+        self.assertEqual(len(saved), 15)
+        with self.assertRaises(ValueError):
+            save_itinerary_draft(saved, state['pending_itinerary'])
+
+    def test_slot_conflict_keeps_existing_trip(self):
+        from src.itinerary import save_itinerary_draft
+        row = load_attractions().iloc[0]
+        trip = [{'날짜': '2090-12-01', '시간': '10:00', '관광지ID': row['관광지ID'], '관광지명': row['관광지명']}]
+        original = deepcopy(trip)
+        draft = {'snapshot': deepcopy(trip), 'result': {'items': deepcopy(trip)}}
+        with self.assertRaises(ValueError):
+            save_itinerary_draft(trip, draft)
+        self.assertEqual(original, trip)
+
+    def test_forecast_overrides_history_rank(self):
+        import pandas as pd
+        from datetime import datetime, timedelta
+        from src.weather_api import KST
+        from src.agent_tools import generate_itinerary
+        rows = load_attractions().head(2).copy()
+        rows['과거적합비율'] = [1., .5]
+        rows['사용일수'] = 60
+        rows['전체기록일수'] = 62
+        rows['거리_km'] = 0
+        rows['추천점수'] = [1., .5]
+        day = (datetime.now(KST).date() + timedelta(days=1)).isoformat()
+        bad_id = rows.iloc[0]['관광지ID']
+        def judge(forecast, indoor):
+            return {'판정': '부적합' if forecast['id'] == bad_id else '적합', '이유': ['테스트']}
+        with patch('src.agent_tools.recommend_trip_candidates', return_value=rows), \
+             patch('src.agent_tools.get_attraction_weather', side_effect=lambda place_id, *args: {'id': place_id}), \
+             patch('src.agent_tools.judge_hourly', side_effect=judge):
+            result = generate_itinerary('강릉', day, day, places_per_day=1)
+        self.assertEqual(result['items'][0]['관광지ID'], rows.iloc[1]['관광지ID'])
+
+    def test_invalid_plan_arguments(self):
+        from src.agent_tools import generate_itinerary
+        for args in [('강릉', '2090-12-05', '2090-12-01'),
+                     ('강릉', '2090-12-01', '2090-12-20'),
+                     ('없는지역', '2090-12-01', '2090-12-01')]:
+            with self.assertRaises(ValueError):
+                generate_itinerary(*args)
+
+    def test_bad_forecasts_do_not_become_historical_recommendations(self):
+        from datetime import datetime, timedelta
+        from src.weather_api import KST
+        from src.agent_tools import generate_itinerary
+        rows = load_attractions().head(1).copy()
+        for column, value in {'과거적합비율': 1., '사용일수': 62, '전체기록일수': 62,
+                              '거리_km': 0., '추천점수': 1.}.items():
+            rows[column] = value
+        day = (datetime.now(KST).date() + timedelta(days=1)).isoformat()
+        with patch('src.agent_tools.recommend_trip_candidates', return_value=rows), \
+             patch('src.agent_tools.get_attraction_weather', return_value={}), \
+             patch('src.agent_tools.judge_hourly', return_value={'판정': '부적합', '이유': ['강수']}):
+            result = generate_itinerary('강릉', day, day, places_per_day=1)
+        self.assertEqual(result['count'], 0)
+        self.assertTrue(result['notices'])
+
+    def test_unavailable_forecast_is_explicitly_provisional(self):
+        from datetime import datetime, timedelta
+        from src.weather_api import KST
+        from src.agent_tools import generate_itinerary
+        rows = load_attractions().head(1).copy()
+        for column, value in {'과거적합비율': None, '사용일수': 0, '전체기록일수': 62,
+                              '거리_km': 0., '추천점수': 1.}.items():
+            rows[column] = value
+        day = (datetime.now(KST).date() + timedelta(days=1)).isoformat()
+        with patch('src.agent_tools.recommend_trip_candidates', return_value=rows), \
+             patch('src.agent_tools.get_attraction_weather', return_value={'status': 'unavailable'}):
+            result = generate_itinerary('강릉', day, day, places_per_day=1)
+        self.assertEqual(result['items'][0]['날씨적합도'], '판단보류')
+        self.assertIn('임시', result['notices'][0])
