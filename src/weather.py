@@ -1,6 +1,8 @@
 """월별 KNIME 초안과 별도의 시간별 예보 적합도 규칙."""
 
 from functools import lru_cache
+from math import isfinite
+from numbers import Real
 
 import pandas as pd
 
@@ -75,9 +77,6 @@ WEATHER_CODES = {
 
 def judge_hourly(forecast, indoor_outdoor):
     """예보를 판정하는 순수 함수. 실내 적합은 이동 안전·운영 여부를 보장하지 않는다."""
-    from math import isfinite
-    from numbers import Real
-
     def answer(label, reasons, factors=None):
         return {"판정": label, "이유": reasons, "요인별": factors or {}, "기준버전": HOURLY_VERSION}
 
@@ -85,16 +84,23 @@ def judge_hourly(forecast, indoor_outdoor):
         return answer("판단보류", ["예보 또는 실내외 정보를 확인할 수 없습니다."])
     if indoor_outdoor == "실내":
         return answer("적합", ["실내 활동은 날씨의 직접 영향을 덜 받는다는 가정입니다. 이동 안전과 운영 여부는 미확인입니다."])
-    values, units = forecast.get("values", {}), forecast.get("units", {})
+    values = forecast.get("values", {})
+    units = forecast.get("units", {})
     specs = {
         "temperature_2m": ("기온", "°C"), "precipitation": ("직전 1시간 강수량", "mm"),
         "precipitation_probability": ("강수확률", "%"), "snowfall": ("직전 1시간 강설량", "cm"),
         "wind_speed_10m": ("풍속", "m/s"), "weather_code": ("날씨코드", "wmo code"),
     }
-    factors, missing = {}, []
+    factors = {}
+    missing = []
     for key, (name, unit) in specs.items():
         value = values.get(key)
-        valid = not isinstance(value, bool) and isinstance(value, Real) and isfinite(value) and units.get(key) == unit
+        valid = (
+            not isinstance(value, bool)
+            and isinstance(value, Real)
+            and isfinite(value)
+            and units.get(key) == unit
+        )
         if valid and key != "temperature_2m":
             valid = value >= 0
         if valid and key == "precipitation_probability":
@@ -108,16 +114,29 @@ def judge_hourly(forecast, indoor_outdoor):
         label = "적합"
         if key in ("precipitation", "wind_speed_10m"):
             normal, bad = THRESHOLDS[key]
-            label = "부적합" if value >= bad else "보통" if value >= normal else "적합"
+            if value >= bad:
+                label = "부적합"
+            elif value >= normal:
+                label = "보통"
         elif key == "snowfall":
-            label = "부적합" if value >= THRESHOLDS[key] else "보통" if value > 0 else "적합"
+            if value >= THRESHOLDS[key]:
+                label = "부적합"
+            elif value > 0:
+                label = "보통"
         elif key == "precipitation_probability":
-            label = "보통" if value >= THRESHOLDS[key] else "적합"
+            if value >= THRESHOLDS[key]:
+                label = "보통"
         elif key == "temperature_2m":
             cold, cool, warm, hot = THRESHOLDS[key]
-            label = "부적합" if value <= cold or value >= hot else "보통" if value <= cool or value >= warm else "적합"
+            if value <= cold or value >= hot:
+                label = "부적합"
+            elif value <= cool or value >= warm:
+                label = "보통"
         else:
-            label = next(label for label, codes in WEATHER_CODES.items() if value in codes)
+            for code_label, codes in WEATHER_CODES.items():
+                if value in codes:
+                    label = code_label
+                    break
         factors[key] = {"판정": label, "이유": f"{name} {value}{unit}: 자체 기준 {HOURLY_VERSION}에서 {label}"}
     bad = [f["이유"] for f in factors.values() if f["판정"] == "부적합"]
     normal = [f["이유"] for f in factors.values() if f["판정"] == "보통"]
@@ -125,4 +144,6 @@ def judge_hourly(forecast, indoor_outdoor):
         return answer("부적합", bad, factors)
     if missing:
         return answer("판단보류", ["필수 정보 부족: " + ", ".join(missing)], factors)
-    return answer("보통" if normal else "적합", normal or ["모든 요인이 자체 적합 기준을 충족합니다."], factors)
+    if normal:
+        return answer("보통", normal, factors)
+    return answer("적합", ["모든 요인이 자체 적합 기준을 충족합니다."], factors)
