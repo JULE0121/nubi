@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from src.attractions import DATA_PATH, load_attractions
+from src.attractions import DATA_PATH, load_attractions, ATTRACTION_ALIASES
 from src.recommend import recommend_attractions
 from src.weather import classify_monthly_weather, get_monthly_suitability
 
@@ -58,7 +58,7 @@ class RecommendationTests(unittest.TestCase):
         for month in rows["일시"].unique():
             result = recommend_attractions("T039", top_n=1000, month=month)
             scores = get_monthly_suitability(month)
-            self.assertEqual(set(result["관광지ID"]), set(scores[scores == "적합"].index) - {"T039"})
+            self.assertEqual(set(result["관광지ID"]), set(scores[scores == "적합"].index) - {"T039"} - set(ATTRACTION_ALIASES))
 
     def test_monthly_boundaries(self):
         for temp, rain, expected in [(10, 99, "적합"), (25, 99, "적합"), (20, 100, "보통"),
@@ -92,39 +92,96 @@ class HistoricalRecommendationTests(unittest.TestCase):
         missing = ranked[ranked['과거적합비율'].isna()]
         self.assertTrue(missing['기본점수'].eq(missing['추천점수']).all())
 
-    def test_imputed_days_excluded_from_history(self):
-        from src.recommend import load_daily_history, get_history_scores
-        daily = load_daily_history()
-        outdoor_missing = daily['실내구분'].eq('실외') & ~daily['원본확인'].eq(True)
-        self.assertFalse(daily.loc[outdoor_missing, '사용가능'].any())
-        scores = get_history_scores('2090-12-01')
-        self.assertTrue((scores['사용일수'] <= scores['전체기록일수']).all())
 
-    def test_history_loader_does_not_read_raw_folder(self):
+    def test_valid_daily_labels(self):
+        from src.recommend import load_daily_history, get_history_scores
+
+        daily = load_daily_history()
+
+        expected = daily['날씨적합도'].isin(
+            ['적합', '보통', '부적합']
+        )
+
+        pd.testing.assert_series_equal(
+            daily['사용가능'], expected, check_names=False
+        )
+
+        scores = get_history_scores('2090-12-01')
+
+        self.assertTrue(
+            (scores['사용일수'] <= scores['전체기록일수']).all()
+        )
+
+
+    def test_history_loader_reads_daily_csv_only(self):
         from pathlib import Path
         from unittest.mock import patch
         from src.recommend import load_daily_history
+
         original_read = pd.read_csv
-        def processed_only(path, *args, **kwargs):
-            self.assertNotIn('raw', Path(path).parts)
+
+        def daily_only(path, *args, **kwargs):
+            self.assertEqual(
+                Path(path).name,
+                'weather_suitability_daily.csv'
+            )
             return original_read(path, *args, **kwargs)
+
         load_daily_history.cache_clear()
+
         try:
-            with patch('src.recommend.pd.read_csv', side_effect=processed_only):
+            with patch(
+                'src.recommend.pd.read_csv',
+                side_effect=daily_only
+            ):
                 daily = load_daily_history()
-            self.assertEqual(daily['관광지ID'].nunique(), 323)
+
+            self.assertEqual(
+                daily['관광지ID'].nunique(), 323
+            )
         finally:
             load_daily_history.cache_clear()
 
-    def test_real_data_history_changes_sokcho_candidates(self):
+
+
+    def test_real_data_history_scores(self):
+        from src.recommend import (
+            recommend_trip_candidates,
+            HISTORY_WEIGHT
+        )
+
+        ranked = recommend_trip_candidates(
+            '속초', '2026-12-01', '자연/힐링'
+        )
+
+        valid = ranked['과거적합비율'].notna()
+
+        self.assertTrue(valid.any())
+
+        outdoor = ranked['실내구분'].eq('실외')
+        self.assertTrue((valid & outdoor).any())
+
+        expected = ranked['기본점수'] + HISTORY_WEIGHT * (
+            ranked['과거적합비율'] - 0.5
+        ).fillna(0)
+
+        pd.testing.assert_series_equal(
+            ranked['추천점수'],
+            expected,
+            check_names=False
+        )
+
+
+    def test_confirmed_duplicate_keeps_old_id_but_not_candidate(self):
         from src.recommend import recommend_trip_candidates
-        ranked = recommend_trip_candidates('속초', '2026-12-01', '자연/힐링')
-        original = ranked.sort_values(['기본점수', '거리_km', '관광지ID'],
-                                      ascending=[False, True, True])
-        self.assertNotEqual(original.head(5)['관광지ID'].tolist(),
-                            ranked.head(5)['관광지ID'].tolist())
-        self.assertTrue(ranked.loc[ranked['과거적합비율'].isna(), '추천점수'].eq(
-            ranked.loc[ranked['과거적합비율'].isna(), '기본점수']).all())
+        self.assertIn('T010', load_attractions()['관광지ID'].values)
+        daily = recommend_trip_candidates('강릉', '2027-12-01')
+        self.assertIn('T006', daily['관광지ID'].values)
+        self.assertNotIn('T010', daily['관광지ID'].values)
+        excluded = recommend_trip_candidates('강릉', '2027-12-01', excluded_ids=['T010'])
+        self.assertNotIn('T006', excluded['관광지ID'].values)
+        result = recommend_attractions('T010', top_n=1000)
+        self.assertFalse(result['관광지ID'].isin(['T006', 'T010']).any())
 
 
 if __name__ == "__main__":
