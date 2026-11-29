@@ -1,6 +1,10 @@
 """위치·테마 기반 추천. 월별 초안과 테스트 날씨 판정은 선택해서 적용한다."""
 
 import argparse
+from functools import lru_cache
+from pathlib import Path
+
+import pandas as pd
 from math import isfinite
 from numbers import Real
 
@@ -119,6 +123,94 @@ def recommend_attractions(
     return (candidates.sort_values(
         ["날씨우선순위", "추천점수", "거리_km", "관광지ID"], ascending=[True, False, True, True]
     ).head(top_n)[columns].reset_index(drop=True))
+
+
+# 과거 날씨는 보조 점수로만 사용한다. 예보 확률이 아니다.
+HISTORY_WEIGHT = 0.2
+MIN_HISTORY_DAYS = 10
+MIN_HISTORY_COVERAGE = 0.5
+
+
+@lru_cache(maxsize=1)
+def load_daily_history():
+    root = Path(__file__).resolve().parent.parent
+    daily = pd.read_csv(root / 'data/processed/weather_suitability_daily.csv')
+    raw_path = root / 'data/raw/asos_daily_raw.csv'
+    try:
+        raw = pd.read_csv(raw_path, encoding='utf-8-sig')
+    except UnicodeDecodeError:
+        raw = pd.read_csv(raw_path, encoding='cp949')
+
+    keys = ['지점', '일시']
+    required = ['평균기온(°C)', '1시간 최다강수량(mm)',
+                '최대 풍속(m/s)', '합계 3시간 신적설(cm)']
+    if raw.duplicated(keys).any() or daily.duplicated(['관광지ID', '일시']).any():
+        raise ValueError('일별 자료의 관광지·관측소·날짜 중복을 확인해 주세요.')
+    observed = raw[keys].copy()
+    observed['원본확인'] = raw[required].notna().all(axis=1)
+    daily = daily.merge(observed, on=keys, how='left', validate='many_to_one')
+    daily['일시'] = pd.to_datetime(daily['일시'])
+    daily['사용가능'] = daily['원본확인'].eq(True)
+    # 실내 판정은 기상값이 아닌 실내 활동 가정에 따른다.
+    daily.loc[daily['실내구분'] == '실내', '사용가능'] = True
+    daily['사용가능'] &= daily['날씨적합도'].isin(['적합', '보통', '부적합'])
+    return daily
+
+
+@lru_cache(maxsize=128)
+def get_history_scores(visit_date):
+    """방문 월의 과거 기록을 집계한다. 미래 관측자료는 사용하지 않는다."""
+    visit = pd.Timestamp(visit_date)
+    daily = load_daily_history()
+    rows = daily[(daily['일시'].dt.month == visit.month) & (daily['일시'] < visit)]
+    result = []
+    for place_id, group in rows.groupby('관광지ID'):
+        valid = group[group['사용가능']]
+        count = len(valid)
+        coverage = count / len(group)
+        ratio = None
+        if count >= MIN_HISTORY_DAYS and coverage >= MIN_HISTORY_COVERAGE:
+            ratio = float(valid['날씨적합도'].eq('적합').mean())
+        result.append({'관광지ID': place_id, '과거적합비율': ratio,
+                       '사용일수': count, '전체기록일수': len(group),
+                       '제외일수': len(group) - count})
+    return pd.DataFrame(result, columns=['관광지ID', '과거적합비율', '사용일수',
+                                         '전체기록일수', '제외일수'])
+
+
+def recommend_trip_candidates(region, visit_date, preferred_theme=None,
+                              previous_id=None, excluded_ids=None):
+    """지역 후보를 테마·거리와 과거 적합 비율로 정렬한다."""
+    places = load_attractions()
+    region = region.strip()
+    if region.endswith(('시', '군')):
+        region = region[:-1]
+    regions = places['관광지명'].str.extract(r'^\(([^)]+)\)', expand=False)
+    candidates = places[regions == region].copy()
+    if candidates.empty:
+        raise ValueError('관광지 자료에 있는 시군을 지정해 주세요. 예: 강릉, 속초')
+    if preferred_theme is not None and preferred_theme not in places['테마명'].unique():
+        raise ValueError('선호 테마는 ' + ', '.join(sorted(places['테마명'].unique())))
+    candidates = candidates[~candidates['관광지ID'].isin(excluded_ids or [])].copy()
+    candidates = candidates[candidates['위도(도)'].between(-90, 90)
+                            & candidates['경도(도)'].between(-180, 180)].copy()
+    candidates['테마유사도'] = 1.0
+    if preferred_theme is not None:
+        candidates['테마유사도'] = [get_theme_similarity(preferred_theme, theme)
+                                     for theme in candidates['테마명']]
+    candidates['거리_km'] = 0.0
+    if previous_id is not None:
+        previous = places[places['관광지ID'] == previous_id].iloc[0]
+        candidates['거리_km'] = [calculate_distance(previous['위도(도)'], previous['경도(도)'], lat, lon)
+                                 for lat, lon in zip(candidates['위도(도)'], candidates['경도(도)'])]
+    candidates['기본점수'] = (THEME_WEIGHT * candidates['테마유사도']
+                              + DISTANCE_WEIGHT / (1 + candidates['거리_km'] / 10))
+    candidates = candidates.merge(get_history_scores(visit_date), on='관광지ID', how='left')
+    # 자료 부족은 0점으로 벌점을 주지 않고, 과거 점수 조정 자체를 생략한다.
+    adjustment = (pd.to_numeric(candidates['과거적합비율']) - 0.5).fillna(0)
+    candidates['추천점수'] = candidates['기본점수'] + HISTORY_WEIGHT * adjustment
+    return candidates.sort_values(['추천점수', '거리_km', '관광지ID'],
+                                   ascending=[False, True, True]).reset_index(drop=True)
 
 
 if __name__ == "__main__":
