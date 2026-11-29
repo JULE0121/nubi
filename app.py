@@ -1,7 +1,7 @@
 from html import escape
 from copy import deepcopy
 from uuid import uuid4
-from src.itinerary import ensure_schedule_ids, apply_itinerary_change
+from src.itinerary import ensure_schedule_ids, apply_itinerary_change, save_itinerary_draft
 from datetime import date, time, datetime
 
 import pandas as pd
@@ -10,7 +10,7 @@ import streamlit as st
 
 from src.chatbot import create_chat_session, send_message
 from src.map_view import show_recommendation_map
-from src.weather_api import get_attraction_weather
+from src.weather_api import get_attraction_weather, KST
 from src.weather import judge_hourly
 from src.agent_tools import recommend_weather_places
 from src.attractions import DATA_PATH, load_attractions
@@ -282,12 +282,12 @@ theme_icons = {
 }
 
 
-if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 5:
+if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 6:
     old_chat = st.session_state.get("chat_session")
     st.session_state.chat_session = create_chat_session(
         history=old_chat.get_history() if old_chat else None
     )
-    st.session_state.chat_tools_version = 5
+    st.session_state.chat_tools_version = 6
 
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
@@ -313,6 +313,7 @@ def show_chatbot():
         previous_history = st.session_state.chat_session.get_history()
         working_agent_state = deepcopy(st.session_state.agent_state)
         working_agent_state.pop("pending_change", None)
+        working_agent_state.pop("pending_itinerary", None)
         try:
             with st.spinner("NUBI가 답변을 작성하고 있어요..."):
                 answer = send_message(
@@ -350,6 +351,37 @@ def show_chatbot():
                 st.info("날씨만 바로 확인하려면 ‘내 여행’에서 일정을 선택하고 ‘선택한 일정 날씨 조회’를 눌러 주세요.")
             else:
                 st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__}, 코드: {error_code or '없음'})")
+
+    draft = st.session_state.agent_state.get("pending_itinerary")
+    if draft:
+        result = draft['result']
+        st.subheader("새 여행 일정 확인")
+        st.caption("저장하면 기존 일정에 추가됩니다. 방문 시각은 임시이며 영업시간과 도로 이동시간은 확인이 필요합니다.")
+        for notice in result['notices']:
+            st.warning(notice)
+        if result['items']:
+            display = pd.DataFrame(result['items'])
+            display['과거 적합 비율'] = display['과거적합비율'].map(
+                lambda value: f"{value:.1%}" if pd.notna(value) else "자료 부족 · 미반영"
+            )
+            st.dataframe(display[['날짜', '시간', '관광지명', '날씨적합도', '과거 적합 비율', '사용일수']], hide_index=True)
+            st.caption("과거 비율은 미래 날씨 확률이 아닙니다. 판단보류·예보 범위 밖인 장소는 날씨 확인 전의 임시 후보입니다.")
+            if st.button("확인 후 일정 저장", key="save_generated_itinerary"):
+                try:
+                    updated = save_itinerary_draft(st.session_state.itinerary, draft)
+                    st.session_state.itinerary = updated
+                    st.session_state.editor_version += 1
+                    clear_result()
+                    st.session_state.chat_session = create_chat_session()
+                    st.session_state.chat_messages.append({"role": "assistant", "content": "새 일정을 저장했습니다. 내 여행에서 날짜와 시간을 수정할 수 있습니다."})
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
+        else:
+            st.info("저장할 후보가 없습니다. 지역이나 날짜를 변경해 주세요.")
+        if st.button("초안 취소", key="cancel_generated_itinerary"):
+            st.session_state.agent_state.pop('pending_itinerary', None)
+            st.rerun()
 
     proposal = st.session_state.agent_state.get("pending_change")
     if proposal:
@@ -525,7 +557,7 @@ if page == "지역 탐색":
 
                 if st.button("내 여행에 담기", key=f"save_{place_id}"):
                     st.session_state.itinerary.append({
-                        "일정ID": uuid4().hex, "날짜": date.today().isoformat(), "시간": "10:00",
+                        "일정ID": uuid4().hex, "날짜": datetime.now(KST).date().isoformat(), "시간": "10:00",
                         "관광지ID": place_id, "관광지명": place_name,
                     })
                     st.session_state.editor_version += 1
@@ -604,7 +636,7 @@ elif page == "내 여행":
     # 3. 일정 추가
     st.header("1. 여행 일정")
     with st.form("add_schedule"):
-        visit_date = st.date_input("방문 날짜", value=date.today())
+        visit_date = st.date_input("방문 날짜", value=datetime.now(KST).date())
         visit_time = st.time_input("방문 시간", value=time(10, 0))
         selected_id = st.selectbox("방문할 관광지", list(labels), format_func=labels.get)
         add = st.form_submit_button("일정 추가")
