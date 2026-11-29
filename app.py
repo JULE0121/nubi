@@ -293,6 +293,15 @@ if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
 
 
+def show_chat_trip_map(items, key):
+    dates = sorted({item['날짜'] for item in items})
+    day = st.selectbox('지도에서 볼 날짜', dates, key=f'{key}_date')
+    day_items = sorted([item for item in items if item['날짜'] == day],
+                       key=lambda item: item['시간'])
+    place_ids = '_'.join(item['관광지ID'] for item in day_items)
+    show_recommendation_map(None, day_items, key=f'{key}_{day}_{place_ids}')
+
+
 def show_chatbot():
     for message in st.session_state.chat_messages:
         with st.chat_message(message["role"]):
@@ -354,6 +363,21 @@ def show_chatbot():
             else:
                 st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__}, 코드: {error_code or '없음'})")
 
+    recommendation = st.session_state.agent_state.get('last_recommendation')
+    if recommendation and recommendation['snapshot'] == st.session_state.itinerary:
+        candidates = recommendation['items']
+        if candidates:
+            st.subheader('챗봇 추천 지도')
+            arguments = recommendation['arguments']
+            user_location = None
+            if arguments.get('location_mode') in ('current', 'both'):
+                user_location = (arguments['user_lat'], arguments['user_lon'])
+            place_ids = '_'.join(item['관광지ID'] for item in candidates)
+            show_recommendation_map(
+                arguments.get('attraction_id'), candidates,
+                key=f'chat_recommendation_{place_ids}', user_location=user_location,
+            )
+
     draft = st.session_state.agent_state.get("pending_itinerary")
     if draft:
         result = draft['result']
@@ -362,6 +386,7 @@ def show_chatbot():
         for notice in result['notices']:
             st.warning(notice)
         if result['items']:
+            show_chat_trip_map(result['items'], 'chat_draft_map')
             display = pd.DataFrame(result['items'])
             display['과거 적합 비율'] = display['과거적합비율'].map(
                 lambda value: f"{value:.1%}" if pd.notna(value) else "자료 부족 · 미반영"
@@ -406,6 +431,10 @@ def show_chatbot():
         if st.button("변경 취소", key="cancel_agent_change"):
             st.session_state.agent_state.pop("pending_change", None)
             st.rerun()
+
+    if not draft and not recommendation and st.session_state.itinerary:
+        st.subheader('저장된 여행 지도')
+        show_chat_trip_map(st.session_state.itinerary, 'chat_saved_map')
 
     if st.button("새 대화 시작", key="reset_chat"):
         st.session_state.agent_state = {}
