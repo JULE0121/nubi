@@ -75,8 +75,6 @@ class RecommendationTests(unittest.TestCase):
         pd.testing.assert_frame_equal(before, load_attractions())
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class HistoricalRecommendationTests(unittest.TestCase):
@@ -101,3 +99,33 @@ class HistoricalRecommendationTests(unittest.TestCase):
         self.assertFalse(daily.loc[outdoor_missing, '사용가능'].any())
         scores = get_history_scores('2090-12-01')
         self.assertTrue((scores['사용일수'] <= scores['전체기록일수']).all())
+
+    def test_history_loader_does_not_read_raw_folder(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from src.recommend import load_daily_history
+        original_read = pd.read_csv
+        def processed_only(path, *args, **kwargs):
+            self.assertNotIn('raw', Path(path).parts)
+            return original_read(path, *args, **kwargs)
+        load_daily_history.cache_clear()
+        try:
+            with patch('src.recommend.pd.read_csv', side_effect=processed_only):
+                daily = load_daily_history()
+            self.assertEqual(daily['관광지ID'].nunique(), 323)
+        finally:
+            load_daily_history.cache_clear()
+
+    def test_real_data_history_changes_sokcho_candidates(self):
+        from src.recommend import recommend_trip_candidates
+        ranked = recommend_trip_candidates('속초', '2026-12-01', '자연/힐링')
+        original = ranked.sort_values(['기본점수', '거리_km', '관광지ID'],
+                                      ascending=[False, True, True])
+        self.assertNotEqual(original.head(5)['관광지ID'].tolist(),
+                            ranked.head(5)['관광지ID'].tolist())
+        self.assertTrue(ranked.loc[ranked['과거적합비율'].isna(), '추천점수'].eq(
+            ranked.loc[ranked['과거적합비율'].isna(), '기본점수']).all())
+
+
+if __name__ == "__main__":
+    unittest.main()
