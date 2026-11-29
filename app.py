@@ -8,7 +8,7 @@ import pandas as pd
 
 import streamlit as st
 
-from src.chatbot import create_chat_session, send_message
+from src.chatbot import create_chat_session, send_message, ToolCallLimitError
 from src.map_view import show_recommendation_map
 from src.weather_api import get_attraction_weather, KST
 from src.weather import judge_hourly
@@ -337,7 +337,9 @@ def show_chatbot():
             # 실패한 질문만 제거하고 이전 답변과 여행 일정은 유지한다.
             st.session_state.chat_messages.pop()
             error_code = getattr(error, "code", None)
-            if error_code == 429:
+            if isinstance(error, ToolCallLimitError):
+                st.warning(str(error))
+            elif error_code == 429:
                 st.warning("Gemini 이용 한도를 초과했습니다(429). 잠시 후 재시도하거나 Google AI Studio에서 일일·분당 사용 한도를 확인해 주세요. 이전 대화와 일정은 유지했습니다.")
                 st.info("[Google AI Studio 사용량 확인](https://ai.dev/rate-limit) · ‘내 여행’의 날씨 조회와 추천 버튼은 Gemini 없이 사용할 수 있습니다.")
             elif error_code in (401, 403):
