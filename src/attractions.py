@@ -12,6 +12,11 @@ DATA_PATH = (
     / "weather_suitability_monthly_draft.csv"
 )
 
+# 이름의 띄어쓰기만 다르고 좌표·테마·실내외가 같은 확인된 중복.
+# 원본 ID는 기존 일정과 CSV 연결을 위해 남겨 둔다.
+ATTRACTION_ALIASES = {"T010": "T006"}
+
+
 ATTRACTION_COLUMNS = [
     "관광지ID",
     "관광지명",
