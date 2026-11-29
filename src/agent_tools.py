@@ -4,15 +4,19 @@
 이 파일에서는 Gemini를 호출하거나 저장된 일정을 변경하지 않는다.
 """
 
-from copy import deepcopy
-from src.itinerary import propose_itinerary_change
 import json
+from datetime import date, datetime, timedelta
+
+import pandas as pd
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+
+from src.itinerary import propose_itinerary_change
 from src.attractions import load_attractions
 from src.weather import judge_hourly, HOURLY_VERSION
 
-from src.recommend import recommend_attractions
-from src.weather_api import get_attraction_weather
+from src.recommend import recommend_attractions, recommend_trip_candidates
+from src.weather_api import get_attraction_weather, KST
 
 
 def get_itinerary(itinerary: list[dict]) -> dict:
@@ -85,6 +89,15 @@ def execute_tool(name: str, arguments: dict, itinerary: list[dict], agent_state=
             if set(arguments) != {"schedule_id", "recommendation_rank"}:
                 raise ValueError("일정ID와 추천 순위만 전달해 주세요.")
             result = propose_itinerary_change(arguments["schedule_id"], arguments["recommendation_rank"], itinerary, agent_state)
+        elif name == "generate_itinerary":
+            if agent_state is None:
+                raise ValueError("일정 초안을 보관할 대화 상태가 없습니다.")
+            result = generate_itinerary(**arguments)
+            agent_state.pop("pending_change", None)
+            agent_state.pop("last_recommendation", None)
+            agent_state['pending_itinerary'] = {
+                'snapshot': deepcopy(itinerary), 'result': deepcopy(result)
+            }
         elif name == "get_itinerary":
             if arguments:
                 raise ValueError("일정 조회에는 추가 인자가 필요하지 않습니다.")
@@ -127,7 +140,7 @@ def recommend_weather_places(
 ) -> dict:
     """방문 시간의 후보별 예보로 필터링하여 추천한다. 일정은 변경하지 않는다.
 
-    기존 테마·거리 점수 상위 20곳만 조회한다. 적합 우선이며 부족할 때만 보통으로 보충한다.
+    기존 점수 상위 20곳에 같은 거리 안의 실내 후보 최대 5곳을 보완한다. 적합 우선이며 부족할 때만 보통으로 보충한다.
     부적합·판단보류는 제외한다. 날짜는 YYYY-MM-DD, 시간은 한국 HH:MM이다.
     """
     if isinstance(top_n, bool) or not isinstance(top_n, int) or not 1 <= top_n <= 10:
@@ -140,6 +153,12 @@ def recommend_weather_places(
     candidates = recommend_attractions(
         attraction_id, top_n=20, max_distance_km=max_distance_km, indoor_preference=indoor_preference,
     )
+    if indoor_preference is None:
+        indoor = recommend_attractions(
+            attraction_id, top_n=5, max_distance_km=max_distance_km, indoor_preference="실내",
+        )
+        candidates = pd.concat([candidates, indoor]).drop_duplicates('관광지ID')
+        candidates = candidates.sort_values(['추천점수', '거리_km', '관광지ID'], ascending=[False, True, True])
     rows = json.loads(candidates.to_json(orient="records", force_ascii=False))
     def assess(row):
         forecast = get_attraction_weather(row["관광지ID"], visit_date, visit_time)
@@ -149,13 +168,103 @@ def recommend_weather_places(
     with ThreadPoolExecutor(max_workers=4) as pool:
         checked = list(pool.map(assess, rows))
     suitable = [r for r in checked if r["날씨적합도"] == "적합"]
-    normal = [r for r in checked if r["날씨적합도"] == "보통"] if include_normal else []
+    normal = []
+    if include_normal:
+        normal = [row for row in checked if row["날씨적합도"] == "보통"]
     items = (suitable + normal)[:top_n]
+    excluded_counts = {"부적합": 0, "판단보류": 0}
+    for row in checked:
+        label = row["날씨적합도"]
+        if label in excluded_counts:
+            excluded_counts[label] += 1
     return {
         "source": source, "count": len(items), "items": items,
         "checked_count": len(checked),
-        "excluded_counts": {label: sum(r["날씨적합도"] == label for r in checked) for label in ("부적합", "판단보류")},
-        "scope": "거리·테마 점수 상위 최대 20곳 안에서 후보별 예보를 확인했습니다. 전체 관광지의 최적 결과를 보장하지 않습니다.",
+        "excluded_counts": excluded_counts,
+        "scope": "거리·테마 상위 20곳과 실내 보완 후보를 합친 최대 25곳의 예보를 확인했습니다. 전체 관광지의 최적 결과를 보장하지 않습니다.",
         "message": "적합 우선, 같은 판정에서는 기존 테마·거리 점수순입니다. 일정은 변경하지 않았습니다.",
         "source_url": "https://open-meteo.com/", "rule_version": HOURLY_VERSION,
     }
+
+
+def generate_itinerary(region: str, start_date: str, end_date: str,
+                       preferred_theme: str | None = None, places_per_day: int = 3) -> dict:
+    """시군·기간(YYYY-MM-DD)·테마로 1~7일 일정 초안을 만든다. 저장하지 않는다.
+
+    하루 1~3곳, 방문 시각은 10시·13시·16시이다. 실제 영업시간과 도로 이동시간은 미확인이다.
+    선호 테마는 자연/힐링, 캠핑/스포츠, 종교/역사/전통, 문화/예술, 체험/학습/산업, 쇼핑/놀이 중 선택한다.
+    """
+    start = date.fromisoformat(start_date)
+    end = date.fromisoformat(end_date)
+    now = datetime.now(KST)
+    days = (end - start).days + 1
+    if start < now.date() or not 1 <= days <= 7:
+        raise ValueError('오늘 이후의 날짜로 1~7일 여행을 지정해 주세요.')
+    if isinstance(places_per_day, bool) or not isinstance(places_per_day, int) or not 1 <= places_per_day <= 3:
+        raise ValueError('하루 방문 수는 1~3곳으로 지정해 주세요.')
+    items = []
+    used = []
+    notices = []
+    previous_id = None
+    for offset in range(days):
+        day = start + timedelta(days=offset)
+        for visit_time in ['10:00', '13:00', '16:00'][:places_per_day]:
+            visit = datetime.fromisoformat(f'{day}T{visit_time}').replace(tzinfo=KST)
+            if visit <= now:
+                notices.append(f'{day} {visit_time}: 이미 지난 시각이라 제외했습니다.')
+                continue
+            candidates = recommend_trip_candidates(region, day.isoformat(), preferred_theme, previous_id, used)
+            if candidates.empty:
+                notices.append(f'{day} {visit_time}: 중복 없이 넣을 관광지가 부족합니다.')
+                continue
+            chosen = None
+            weather_label = '예보 범위 밖'
+            reasons = []
+            if day <= now.date() + timedelta(days=15):
+                # 요청 수를 제한하되 실내 후보가 빠지지 않도록 따로 포함한다.
+                shortlist = pd.concat([candidates.head(3),
+                    candidates[candidates['실내구분'] == '실내'].head(2)])
+                shortlist = shortlist.drop_duplicates('관광지ID')
+                records = json.loads(shortlist.to_json(orient='records', force_ascii=False))
+                def assess_plan(row):
+                    forecast = get_attraction_weather(row['관광지ID'], day.isoformat(), visit_time)
+                    judgement = judge_hourly(forecast, row['실내구분'])
+                    return row, judgement
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    checked = list(pool.map(assess_plan, records))
+                # 적합 우선, 같은 판정에서는 과거·테마·거리 점수순이다.
+                for label in ['적합', '보통']:
+                    accepted = [(row, judgement) for row, judgement in checked if judgement['판정'] == label]
+                    if accepted:
+                        chosen, judgement = max(accepted, key=lambda pair: pair[0]['추천점수'])
+                        weather_label = label
+                        reasons = judgement['이유']
+                        break
+                if chosen is None:
+                    unknown = [row for row, judgement in checked if judgement['판정'] == '판단보류']
+                    if unknown:
+                        chosen = max(unknown, key=lambda row: row['추천점수'])
+                        weather_label = '판단보류'
+                        notices.append(f'{day} {visit_time}: 예보 확인이 필요합니다. 임시 후보입니다.')
+                    else:
+                        notices.append(f'{day} {visit_time}: 확인한 후보가 모두 부적합이라 비워 두었습니다.')
+                        continue
+            else:
+                chosen = json.loads(candidates.head(1).to_json(orient='records', force_ascii=False))[0]
+            items.append({
+                '날짜': day.isoformat(), '시간': visit_time,
+                '관광지ID': chosen['관광지ID'], '관광지명': chosen['관광지명'],
+                '테마명': chosen['테마명'], '실내구분': chosen['실내구분'],
+                '날씨적합도': weather_label, '날씨이유': reasons,
+                '과거적합비율': chosen['과거적합비율'], '사용일수': chosen['사용일수'],
+                '전체기록일수': chosen['전체기록일수'], '거리_km': chosen['거리_km'],
+                '추천점수': chosen['추천점수'],
+            })
+            previous_id = chosen['관광지ID']
+            used.append(previous_id)
+    return {'items': items, 'count': len(items), 'notices': notices,
+            'requested_count': days * places_per_day,
+            'message': '일정 초안입니다. 확인 후 저장 버튼을 눌러야 기존 일정에 추가됩니다.',
+            'basis': '과거 방문 월 적합 비율은 참고값이며 예보 확률이 아닙니다. 자료가 부족하면 점수 반영을 생략합니다. 예보 범위 안에서는 각 방문 시각 상위 최대 5곳을 확인합니다.',
+            'limitations': '시각은 임시 배정입니다. 영업시간·도로 이동시간·식사·숙소는 반영하지 않았습니다.',
+            'weather_source': 'https://open-meteo.com/'}
