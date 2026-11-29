@@ -135,19 +135,11 @@ MIN_HISTORY_COVERAGE = 0.5
 def load_daily_history():
     root = Path(__file__).resolve().parent.parent
     daily = pd.read_csv(root / 'data/processed/weather_suitability_daily.csv')
-    raw_path = root / 'data/raw/asos_daily_raw.csv'
-    try:
-        raw = pd.read_csv(raw_path, encoding='utf-8-sig')
-    except UnicodeDecodeError:
-        raw = pd.read_csv(raw_path, encoding='cp949')
-
+    observed = pd.read_csv(root / 'data/processed/asos_daily_observed.csv',
+                           dtype={'원본확인': 'boolean'})
     keys = ['지점', '일시']
-    required = ['평균기온(°C)', '1시간 최다강수량(mm)',
-                '최대 풍속(m/s)', '합계 3시간 신적설(cm)']
-    if raw.duplicated(keys).any() or daily.duplicated(['관광지ID', '일시']).any():
+    if observed.duplicated(keys).any() or daily.duplicated(['관광지ID', '일시']).any():
         raise ValueError('일별 자료의 관광지·관측소·날짜 중복을 확인해 주세요.')
-    observed = raw[keys].copy()
-    observed['원본확인'] = raw[required].notna().all(axis=1)
     daily = daily.merge(observed, on=keys, how='left', validate='many_to_one')
     daily['일시'] = pd.to_datetime(daily['일시'])
     daily['사용가능'] = daily['원본확인'].eq(True)
