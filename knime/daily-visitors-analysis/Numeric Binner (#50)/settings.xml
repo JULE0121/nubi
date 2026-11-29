@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns="http://www.knime.org/2008/09/XMLConfig" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.knime.org/2008/09/XMLConfig http://www.knime.org/XMLConfig_2008_09.xsd" key="settings.xml">
+    <entry key="node_file" type="xstring" value="settings.xml"/>
+    <config key="flow_stack"/>
+    <config key="internal_node_subsettings">
+        <entry key="memory_policy" type="xstring" value="CacheSmallInMemory"/>
+    </config>
+    <config key="model">
+        <config key="합계 3시간 신적설(cm)">
+            <config key="01_무강설_0">
+                <entry key="bin_name" type="xstring" value="01_무강설"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="-Infinity"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="0.1"/>
+            </config>
+            <config key="02_적은 강설_1">
+                <entry key="bin_name" type="xstring" value="02_적은 강설"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="0.1"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="1.0"/>
+            </config>
+            <config key="03_보통 강설_2">
+                <entry key="bin_name" type="xstring" value="03_보통 강설"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="1.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="5.0"/>
+            </config>
+            <config key="04_많은 강설_3">
+                <entry key="bin_name" type="xstring" value="04_많은 강설"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="5.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="Infinity"/>
+            </config>
+        </config>
+        <entry key="합계 3시간 신적설(cm)_is_appended" type="xstring" value="강설량구간"/>
+        <config key="평균 풍속(m/s)">
+            <config key="01_약한 바람_0">
+                <entry key="bin_name" type="xstring" value="01_약한 바람"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="-Infinity"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="2.0"/>
+            </config>
+            <config key="02_보통 바람_1">
+                <entry key="bin_name" type="xstring" value="02_보통 바람"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="2.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="4.0"/>
+            </config>
+            <config key="03_강한 바람_2">
+                <entry key="bin_name" type="xstring" value="03_강한 바람"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="4.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="8.0"/>
+            </config>
+            <config key="04_매우 강한 바람_3">
+                <entry key="bin_name" type="xstring" value="04_매우 강한 바람"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="8.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="Infinity"/>
+            </config>
+        </config>
+        <entry key="평균 풍속(m/s)_is_appended" type="xstring" value="평균풍속구간"/>
+        <config key="일강수량(mm)">
+            <config key="01_무강수·미량_0">
+                <entry key="bin_name" type="xstring" value="01_무강수·미량"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="-Infinity"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="0.1"/>
+            </config>
+            <config key="02_약한 강수_1">
+                <entry key="bin_name" type="xstring" value="02_약한 강수"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="0.1"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="5.0"/>
+            </config>
+            <config key="03_보통 강수_2">
+                <entry key="bin_name" type="xstring" value="03_보통 강수"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="5.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="10.0"/>
+            </config>
+            <config key="04_강한 강수_3">
+                <entry key="bin_name" type="xstring" value="04_강한 강수"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="10.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="30.0"/>
+            </config>
+            <config key="05_매우 강한 강수_4">
+                <entry key="bin_name" type="xstring" value="05_매우 강한 강수"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="30.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="Infinity"/>
+            </config>
+        </config>
+        <entry key="일강수량(mm)_is_appended" type="xstring" value="일강수량구간"/>
+        <config key="최대 풍속(m/s)">
+            <config key="01_약한 바람_0">
+                <entry key="bin_name" type="xstring" value="01_약한 바람"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="-Infinity"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="4.0"/>
+            </config>
+            <config key="02_약간 강한 바람_1">
+                <entry key="bin_name" type="xstring" value="02_약간 강한 바람"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="4.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="9.0"/>
+            </config>
+            <config key="03_강한 바람_2">
+                <entry key="bin_name" type="xstring" value="03_강한 바람"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="9.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="14.0"/>
+            </config>
+            <config key="04_주의보 기준 풍속_3">
+                <entry key="bin_name" type="xstring" value="04_주의보 기준 풍속"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="14.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="21.0"/>
+            </config>
+            <config key="05_경보 기준 풍속_4">
+                <entry key="bin_name" type="xstring" value="05_경보 기준 풍속"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="21.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="Infinity"/>
+            </config>
+        </config>
+        <entry key="최대 풍속(m/s)_is_appended" type="xstring" value="최대풍속구간"/>
+        <config key="평균기온(°C)">
+            <config key="01_매우 추움_0">
+                <entry key="bin_name" type="xstring" value="01_매우 추움"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="-Infinity"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="-12.0"/>
+            </config>
+            <config key="02_추움_1">
+                <entry key="bin_name" type="xstring" value="02_추움"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="-12.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="-5.0"/>
+            </config>
+            <config key="03_쌀쌀함_2">
+                <entry key="bin_name" type="xstring" value="03_쌀쌀함"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="-5.0"/>
+                <entry key="right_open" type="xboolean" value="false"/>
+                <entry key="right_value" type="xdouble" value="10.0"/>
+            </config>
+            <config key="04_선선함_3">
+                <entry key="bin_name" type="xstring" value="04_선선함"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="10.0"/>
+                <entry key="right_open" type="xboolean" value="false"/>
+                <entry key="right_value" type="xdouble" value="20.0"/>
+            </config>
+            <config key="05_따뜻함_4">
+                <entry key="bin_name" type="xstring" value="05_따뜻함"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="20.0"/>
+                <entry key="right_open" type="xboolean" value="false"/>
+                <entry key="right_value" type="xdouble" value="30.0"/>
+            </config>
+            <config key="06_더움_5">
+                <entry key="bin_name" type="xstring" value="06_더움"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="30.0"/>
+                <entry key="right_open" type="xboolean" value="false"/>
+                <entry key="right_value" type="xdouble" value="35.0"/>
+            </config>
+            <config key="07_매우 더움_6">
+                <entry key="bin_name" type="xstring" value="07_매우 더움"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="35.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="Infinity"/>
+            </config>
+        </config>
+        <entry key="평균기온(°C)_is_appended" type="xstring" value="평균기온구간"/>
+        <config key="1시간 최다강수량(mm)">
+            <config key="01_무강수·미량_0">
+                <entry key="bin_name" type="xstring" value="01_무강수·미량"/>
+                <entry key="left_open" type="xboolean" value="true"/>
+                <entry key="left_value" type="xdouble" value="-Infinity"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="0.1"/>
+            </config>
+            <config key="02_약한 비_1">
+                <entry key="bin_name" type="xstring" value="02_약한 비"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="0.1"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="3.0"/>
+            </config>
+            <config key="03_보통 비_2">
+                <entry key="bin_name" type="xstring" value="03_보통 비"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="3.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="15.0"/>
+            </config>
+            <config key="04_강한 비_3">
+                <entry key="bin_name" type="xstring" value="04_강한 비"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="15.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="30.0"/>
+            </config>
+            <config key="04_강한 비_4">
+                <entry key="bin_name" type="xstring" value="04_강한 비"/>
+                <entry key="left_open" type="xboolean" value="false"/>
+                <entry key="left_value" type="xdouble" value="30.0"/>
+                <entry key="right_open" type="xboolean" value="true"/>
+                <entry key="right_value" type="xdouble" value="Infinity"/>
+            </config>
+        </config>
+        <entry key="1시간 최다강수량(mm)_is_appended" type="xstring" value="시간강수량구간"/>
+        <config key="binned_columns">
+            <entry key="array-size" type="xint" value="6"/>
+            <entry key="0" type="xstring" value="합계 3시간 신적설(cm)"/>
+            <entry key="1" type="xstring" value="평균 풍속(m/s)"/>
+            <entry key="2" type="xstring" value="일강수량(mm)"/>
+            <entry key="3" type="xstring" value="최대 풍속(m/s)"/>
+            <entry key="4" type="xstring" value="평균기온(°C)"/>
+            <entry key="5" type="xstring" value="1시간 최다강수량(mm)"/>
+        </config>
+    </config>
+    <entry key="customDescription" type="xstring" isnull="true" value=""/>
+    <entry key="state" type="xstring" value="EXECUTED"/>
+    <config key="nodecontainer_message">
+        <entry key="type" type="xstring" value="WARNING"/>
+        <entry key="message" type="xstring" value="Bin name &quot;04_강한 비&quot; is used for different intervals."/>
+    </config>
+    <entry key="factory" type="xstring" value="org.knime.base.node.preproc.binner.BinnerNodeFactory"/>
+    <entry key="node-name" type="xstring" value="Numeric Binner"/>
+    <entry key="node-bundle-name" type="xstring" value="KNIME Base Nodes"/>
+    <entry key="node-bundle-symbolic-name" type="xstring" value="org.knime.base"/>
+    <entry key="node-bundle-vendor" type="xstring" value="KNIME AG, Zurich, Switzerland"/>
+    <entry key="node-bundle-version" type="xstring" value="5.12.0.v202606261225"/>
+    <entry key="node-feature-name" type="xstring" value="KNIME Base nodes"/>
+    <entry key="node-feature-symbolic-name" type="xstring" value="org.knime.features.base.feature.group"/>
+    <entry key="node-feature-vendor" type="xstring" value="KNIME AG, Zurich, Switzerland"/>
+    <entry key="node-feature-version" type="xstring" value="5.12.0.v202606261225"/>
+    <config key="factory_settings"/>
+    <entry key="name" type="xstring" value="Numeric Binner"/>
+    <entry key="hasContent" type="xboolean" value="true"/>
+    <entry key="isInactive" type="xboolean" value="false"/>
+    <config key="ports">
+        <config key="port_1">
+            <entry key="index" type="xint" value="1"/>
+            <entry key="port_spec_class" type="xstring" value="org.knime.core.data.DataTableSpec"/>
+            <entry key="port_object_class" type="xstring" value="org.knime.core.node.BufferedDataTable"/>
+            <entry key="port_object_summary" type="xstring" value="Rows: 32642, Cols: 24"/>
+            <entry key="port_dir_location" type="xstring" value="port_1"/>
+        </config>
+    </config>
+    <config key="filestores">
+        <entry key="file_store_location" type="xstring" isnull="true" value=""/>
+        <entry key="file_store_id" type="xstring" value="cf5a0f53-712d-4202-9c1d-7b5c4df1a8a2"/>
+    </config>
+</config>
