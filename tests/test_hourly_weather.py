@@ -51,7 +51,7 @@ class HourlyRulesTests(unittest.TestCase):
     @patch('src.agent_tools.check_itinerary_weather')
     def test_candidates_individual_weather_and_order(self, source, weather, recommend):
         source.return_value={'forecast':forecast(),'suitability':judge_hourly(forecast(),'실외')}
-        rows=[{'관광지ID':str(i),'관광지명':str(i),'실내구분':'실외','추천점수':1-i/10} for i in range(4)]
+        rows=[{'관광지ID':str(i),'관광지명':str(i),'실내구분':'실외','추천점수':1-i/10,'거리_km':float(i)} for i in range(4)]
         recommend.return_value=pd.DataFrame(rows)
         responses={'0':forecast(precipitation=6),'1':forecast(precipitation=2),
                    '2':forecast(),'3':{'status':'unavailable'}}
