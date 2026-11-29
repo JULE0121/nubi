@@ -3,13 +3,21 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-from src.agent_tools import execute_tool, recommend_places, check_itinerary_weather, recommend_weather_places
+from src.agent_tools import execute_tool, generate_itinerary, recommend_places, check_itinerary_weather, recommend_weather_places
 from src.weather_api import get_attraction_weather
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 
 system_instruction = """
+새 여행 일정 생성 요청은 generate_itinerary를 호출하세요. 지역과 연도를 포함한 시작일·종료일을 확인하세요.
+지역이 없으면 질문하고, 테마 미지정은 None으로 두세요. 날짜가 모호하면 임의로 확정하지 마세요.
+초안의 장소·순서·날짜·시간은 도구 결과만 사용하세요. 빈 일정이나 부족한 후보도 그대로 설명하세요.
+초안은 화면에서 확인 후 저장해야 합니다. 저장되었다고 미리 말하지 마세요.
+과거적합비율은 해당 월 과거 관측의 참고값이며 미래 예보 확률이 아닙니다.
+사용일수가 부족해 비율이 없으면 과거 점수 미반영이라고 설명하세요.
+판단보류·예보 범위 밖인 초안은 날씨 확인 전이며 실제 여행 전에 다시 확인하도록 안내하세요.
+사용자가 현장에서 비가 온다고 하면 그 제보를 존중하고 실내 대체 후보를 요청하세요. 강수량은 추측하지 마세요.
 당신은 NUBI라는 여행 일정 추천 AI입니다. 친절한 한국어로 답변하세요.
 저장된 일정과 관련된 질문에는 매번 get_itinerary로 최신 일정을 조회하세요.
 이전 대화 이후 사용자가 화면에서 일정을 바꿨을 수 있습니다.
@@ -26,7 +34,7 @@ system_instruction = """
 날씨 적합도 확인은 check_itinerary_weather, 날씨에 맞는 대체 추천은 recommend_weather_places를 사용하세요.
 먼저 get_itinerary로 최신 일정의 관광지ID·날짜·시간을 확인하세요.
 판정과 이유는 도구 결과만 사용하세요. NUBI 자체 기준 v0.1이며 공식 특보나 안전 판정이 아닙니다.
-날씨 기반 추천은 상위 최대 20개 후보 중 조회한 결과임을 설명하세요. 일반 recommend_places에는 예보가 자동 반영되지 않습니다.
+날씨 기반 추천은 실내 보완을 포함한 최대 25개 후보 중 조회한 결과임을 설명하세요. 일반 recommend_places에는 예보가 자동 반영되지 않습니다.
 실내 대체 후보를 요청하면 실내 조건으로 추천할 수 있지만 안전을 보장하지 마세요.
 month는 사용자가 명시적으로 요청한 과거 월별 규칙 테스트에만 사용하세요.
 여행 날짜를 month로 자동 변환하지 마세요.
@@ -69,6 +77,7 @@ def create_chat_session(history=None):
                         "recommendation_rank": {"type": "INTEGER", "description": "마지막 추천 목록의 1부터 시작하는 순위"},
                     }, "required": ["schedule_id", "recommendation_rank"]},
                 )]),
+                generate_itinerary,
                 recommend_places,
                 check_itinerary_weather,
                 recommend_weather_places,
