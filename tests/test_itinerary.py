@@ -138,3 +138,20 @@ class GeneratedItineraryTests(unittest.TestCase):
             result = generate_itinerary('강릉', day, day, places_per_day=1)
         self.assertEqual(result['items'][0]['날씨적합도'], '판단보류')
         self.assertIn('임시', result['notices'][0])
+
+    def test_chat_tool_limit_has_specific_error(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from src.chatbot import send_message, ToolCallLimitError
+        call = SimpleNamespace(name='get_itinerary', args={}, id='test')
+        response = SimpleNamespace(function_calls=[call], text=None)
+        chat = Mock()
+        chat.send_message.return_value = response
+        with patch('src.chatbot.execute_tool', return_value={'ok': True}) as execute:
+            with self.assertRaisesRegex(ToolCallLimitError, '도구 호출이 반복'):
+                send_message(chat, '일정 알려줘', [], {})
+            self.assertEqual(execute.call_count, 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
