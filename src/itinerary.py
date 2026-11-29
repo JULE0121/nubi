@@ -30,16 +30,29 @@ def propose_itinerary_change(schedule_id, recommendation_rank, itinerary, agent_
     ):
         raise ValueError('추천을 조회한 날짜·시간이 일정과 다릅니다. 다시 추천받아 주세요.')
     candidates = saved['items']
-    if isinstance(recommendation_rank, bool) or not isinstance(recommendation_rank, int) or not 1 <= recommendation_rank <= len(candidates):
+    valid_rank = (
+        not isinstance(recommendation_rank, bool)
+        and isinstance(recommendation_rank, int)
+        and 1 <= recommendation_rank <= len(candidates)
+    )
+    if not valid_rank:
         raise ValueError('실제 추천 목록에 있는 순위를 선택해 주세요.')
     candidate = candidates[recommendation_rank - 1]
     place_id = candidate['관광지ID']
     names = load_attractions().set_index('관광지ID')['관광지명']
     if place_id not in names or place_id == item['관광지ID']:
         raise ValueError('변경 가능한 새 관광지를 확인할 수 없습니다.')
-    proposal = {'schedule_id': schedule_id, 'before': deepcopy(item),
-                'after': {**item, '관광지ID': place_id, '관광지명': str(names[place_id])},
-                'snapshot': deepcopy(itinerary), 'rank': recommendation_rank}
+    changed_item = item.copy()
+    changed_item['관광지ID'] = place_id
+    changed_item['관광지명'] = str(names[place_id])
+    # 추천 당시 일정과 비교해서 오래된 변경안이 적용되는 것을 막는다.
+    proposal = {
+        'schedule_id': schedule_id,
+        'before': deepcopy(item),
+        'after': changed_item,
+        'snapshot': deepcopy(itinerary),
+        'rank': recommendation_rank,
+    }
     agent_state['pending_change'] = proposal
     return {'before': proposal['before'], 'after': proposal['after'],
             'message': '변경안만 만들었습니다. 화면의 변경 적용 버튼을 눌러야 저장됩니다.'}
@@ -58,4 +71,27 @@ def apply_itinerary_change(itinerary, proposal):
     if place_id not in names:
         raise ValueError('새 관광지가 목록에 없습니다.')
     updated[matches[0]].update({'관광지ID': place_id, '관광지명': str(names[place_id])})
+    return updated
+
+
+def save_itinerary_draft(itinerary, draft):
+    """확인한 초안을 기존 일정에 추가한다. 중간에 일정이 바뀌면 다시 생성한다."""
+    if not draft or draft['snapshot'] != itinerary:
+        raise ValueError('초안 생성 후 일정이 바뀌었습니다. 다시 만들어 주세요.')
+    items = draft['result']['items']
+    if not items:
+        raise ValueError('저장할 관광지가 없습니다.')
+    places = load_attractions().set_index('관광지ID')
+    occupied = {(row['날짜'], row['시간']) for row in itinerary}
+    updated = deepcopy(itinerary)
+    for item in items:
+        place_id = item['관광지ID']
+        slot = (item['날짜'], item['시간'])
+        if place_id not in places.index:
+            raise ValueError('관광지 목록에 없는 장소가 포함되어 있습니다.')
+        if slot in occupied:
+            raise ValueError(f'{slot[0]} {slot[1]}에 이미 일정이 있습니다. 기존 일정을 편집한 후 다시 생성해 주세요.')
+        occupied.add(slot)
+        updated.append({'일정ID': uuid4().hex, '날짜': item['날짜'], '시간': item['시간'],
+                        '관광지ID': place_id, '관광지명': str(places.loc[place_id, '관광지명'])})
     return updated
