@@ -32,3 +32,6 @@ data/raw/
 **/knime.log
 
 .streamlit/secrets.toml
+
+# KNIME Statistics generated caches
+knime/**/Statistics*/internal/
