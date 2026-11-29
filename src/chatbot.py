@@ -9,6 +9,10 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 
+class ToolCallLimitError(RuntimeError):
+    """도구 실행이 반복될 때 사용자에게 안내할 오류."""
+
+
 system_instruction = """
 새 여행 일정 생성 요청은 generate_itinerary를 호출하세요. 지역과 연도를 포함한 시작일·종료일을 확인하세요.
 지역이 없으면 질문하고, 테마 미지정은 None으로 두세요. 날짜가 모호하면 임의로 확정하지 마세요.
@@ -108,5 +112,5 @@ def send_message(chat_session, user_query, itinerary, agent_state=None):
         response = chat_session.send_message(results)
 
     if response.function_calls:
-        raise RuntimeError("도구 호출이 반복되어 중단했습니다. 변경할 일정과 조건을 구체적으로 입력해 주세요.")
+        raise ToolCallLimitError("도구 호출이 반복되어 중단했습니다. 변경할 일정과 조건을 구체적으로 입력해 주세요.")
     return response.text or "답변을 만들지 못했습니다. 질문을 다시 입력해 주세요."
