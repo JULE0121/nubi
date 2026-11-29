@@ -43,8 +43,12 @@ def build_recommendation_map(attraction_id, candidates, user_location=None):
     if attraction_id is not None:
         add_place(attraction_id, '기존 관광지')
     for rank, candidate in enumerate(candidates, 1):
-        add_place(candidate['관광지ID'], f'추천 {rank}', candidate.get('날씨적합도','날씨 미반영'),
-                  candidate.get('suitability',{}).get('이유',[]), rank)
+        label = f'추천 {rank}'
+        if '날짜' in candidate and '시간' in candidate:
+            label = f"방문 {rank} · {candidate['날짜']} {candidate['시간']}"
+        reasons = candidate.get('suitability', {}).get('이유', candidate.get('날씨이유', []))
+        add_place(candidate['관광지ID'], label, candidate.get('날씨적합도', '날씨 미반영'),
+                  reasons, rank)
     if user_location is not None:
         lat, lon = user_location
         if isfinite(lat) and isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180:
@@ -62,6 +66,6 @@ def show_recommendation_map(attraction_id, candidates, key, user_location=None):
 
     map_object, skipped = build_recommendation_map(attraction_id, candidates, user_location)
     st_folium(map_object, key=key, height=430, use_container_width=True, returned_objects=[])
-    st.caption('빨강: 기존 관광지 · 파란 번호: 추천 순위 · 초록: 입력한 위치. 지도는 위치 비교용이며 도로 경로·이동시간은 제공하지 않습니다.')
+    st.caption('빨강: 기존 관광지 · 파란 번호: 추천 순위 또는 일정 방문 순서 · 초록: 입력한 위치. 지도는 위치 비교용이며 도로 경로·이동시간은 제공하지 않습니다.')
     if skipped:
         st.warning('좌표를 확인할 수 없어 지도에서 제외한 장소: ' + ', '.join(skipped))
