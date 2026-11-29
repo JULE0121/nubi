@@ -1,4 +1,6 @@
 from html import escape
+from pathlib import Path
+import base64
 from copy import deepcopy
 from uuid import uuid4
 from src.itinerary import ensure_schedule_ids, apply_itinerary_change, save_itinerary_draft
@@ -16,7 +18,6 @@ from src.agent_tools import recommend_weather_places
 from src.attractions import DATA_PATH, load_attractions
 from src.recommend import THEME_WEIGHT, DISTANCE_WEIGHT, recommend_attractions
 
-
 # 1. 페이지 설정
 st.set_page_config(
     page_title="NUBI | 나에게 맞는 여행",
@@ -29,10 +30,18 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
+
+html, body, .stApp, button, input, textarea {
+    font-family: 'Pretendard', sans-serif;
+}
     :root {
         --green: #194c3b;
         --cream: #f8f6f2;
         --line: #deded5;
+        --secondary: #789680;
+        --card: #fffdf9;
+        --accent: #c5a572;
     }
 
     .stApp {
@@ -42,7 +51,7 @@ st.markdown(
 
     .block-container {
         max-width: 1440px;
-        padding-top: 2rem;
+        padding-top: 4rem;
         padding-bottom: 3rem;
     }
 
@@ -51,11 +60,12 @@ st.markdown(
     }
 
     .brand {
-        color: #194c3b;
-        font-family: Georgia, serif;
-        font-size: 3rem;
-        font-weight: bold;
-        line-height: 1;
+    color: var(--green);
+    font-family: 'Pretendard', sans-serif;
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.05em;
     }
 
     .brand-caption {
@@ -66,36 +76,108 @@ st.markdown(
     }
 
     .hero {
-        margin: 20px 0 30px;
-        padding: 42px;
-        border: 1px solid #dbe2d7;
-        border-radius: 24px;
-        background: linear-gradient(
-            115deg,
-            #f4f3e9 10%,
-            #e4ecdf 65%,
-            #c9ddce 100%
-        );
+    margin: 36px 0 24px;
+    padding: 0;
+    background: transparent;
+    border: none;
     }
 
     .hero-label {
-        color: #38614d;
-        letter-spacing: 0.23em;
-        font-size: 0.8rem;
-        font-weight: bold;
+        color: var(--secondary);
+        font-size: 0.95rem;
+        letter-spacing: 0.3em;
+        font-weight: 500;
     }
 
     .hero-title {
-        margin: 14px 0;
-        font-size: clamp(2rem, 4vw, 3.4rem);
-        font-weight: 750;
-        line-height: 1.25;
-        letter-spacing: -0.05em;
+        margin: 12px 0;
+        color: var(--green);
+        font-size: 2.8rem;
+        font-weight: 700;
+        letter-spacing: -0.04em;
     }
 
     .hero-description {
         color: #59665c;
         font-size: 1.05rem;
+        line-height: 1.7;
+    }
+
+    .hero-steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-top: 30px;
+    }
+
+    .hero-step {
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+    }
+
+    .step-number {
+        color: var(--secondary);
+        font-size: 1rem;
+        font-weight: 500;
+        margin-bottom: 16px;
+    }
+
+    .step-title {
+        color: var(--green);
+        font-size: 1.2rem;
+        font-weight: 600;
+        margin-bottom: 12px;
+    }
+
+    .step-description {
+        color: #59665c;
+        font-size: 1rem;
+        line-height: 1.6;
+    }
+
+    .hero-steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-top: 30px;
+    }
+
+    .hero-step {
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+    }
+
+    .step-number {
+        color: var(--secondary);
+        font-size: 1rem;
+        font-weight: 500;
+    }
+
+    .step-icon {
+        color: var(--green);
+        margin: 16px 0;
+    }
+
+    .step-icon svg {
+        width: 32px;
+        height: 32px;
+    }
+
+    .step-title {
+        color: var(--green);
+        font-size: 1.2rem;
+        font-weight: 600;
+        margin-bottom: 12px;
+    }
+
+    .step-description {
+        color: #59665c;
+        font-size: 1rem;
+        line-height: 1.6;
     }
 
     .region-heading {
@@ -184,22 +266,34 @@ st.markdown(
         color: #194c3b;
         background: #edf2e9;
     }
-
-    @media (prefers-reduced-motion: reduce) {
-        .place-card,
-        .stButton > button {
-            transition: none;
-        }
-
-        .place-card:hover {
-            transform: none;
-        }
+    .st-key-navigation button {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: var(--secondary) !important;
+        font-size: 16px;
+        padding: 8px 12px;
     }
 
-    @media (max-width: 640px) {
-        .hero {
-            padding: 26px 22px;
-        }
+    .st-key-navigation button[aria-pressed="true"] {
+        color: var(--green) !important;
+        font-weight: 700;
+    }
+
+    .st-key-navigation button:hover {
+        color: var(--green) !important;
+    }
+    .place-photo {
+    width: 100%;
+    height: 170px;
+    object-fit: cover;
+    display: block;
+    }
+
+    .place-credit {
+        font-size: 10px;
+        color: #888;
+        margin-top: 8px;
     }
     </style>
     """,
@@ -211,6 +305,14 @@ st.markdown(
 @st.cache_data
 def get_attractions():
     return load_attractions().copy()
+
+@st.cache_data
+def get_local_image(image_path):
+    path = Path(image_path)
+    mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
 
 attractions = get_attractions()
 
@@ -465,42 +567,75 @@ def find_alternatives(place_id, place_name):
 
 
 # 3. 상단 로고와 메뉴
-logo, menu = st.columns([1, 3])
+logo, space, menu = st.columns(
+    [1, 3, 2],
+    vertical_alignment="center"
+)
 
 with logo:
     st.markdown(
         """
         <div class="brand">nubi.</div>
-        <div class="brand-caption">TRAVEL WITH NUBI</div>
         """,
         unsafe_allow_html=True,
     )
 
 with menu:
-    page = st.radio(
+    page = st.segmented_control(
         "메뉴",
-        ["지역 탐색", "내 여행", "NUBI AI"],
-        horizontal=True,
+        ["홈", "지역 탐색", "내 여행", "AI"],
+        default="홈",
         label_visibility="collapsed",
-    )
+        key="navigation",
+    ) or "홈"
 
 st.divider()
 
-
-# 4. 지역 탐색 화면
-if page == "지역 탐색":
-    st.markdown(
-        """
+# 4. 홈 화면
+if page == "홈":
+    st.html("""
         <div class="hero">
-            <div class="hero-label">TRAVEL WITH NUBI</div>
-            <div class="hero-title">여행의 새로운 방향을 찾다</div>
+            <div class="hero-label">PLAN YOUR TRIP</div>
+            <div class="hero-title">어디로 떠나볼까요?</div>
             <div class="hero-description">
-                지역을 선택하고, 나에게 맞는 여행을 발견하세요.
+                여행지를 탐색하고 원하는 관광지를 담아보세요.
+                날씨에 맞는 추천부터 일정 변경까지 NUBI와 함께하세요.
+            </div>
+
+            <div class="hero-steps">
+                <div class="hero-step">
+                    <div class="step-number">STEP 01</div>
+                    <div class="step-title">지역 탐색</div>
+                    <div class="step-description">
+                        여행할 지역을 선택하고 관광지를 둘러보세요.
+                    </div>
+                </div>
+
+                <div class="hero-step">
+                    <div class="step-number">STEP 02</div>
+                    <div class="step-title">일정 만들기</div>
+                    <div class="step-description">
+                        여행 날짜를 정하고 관광지를 담아보세요.
+                    </div>
+                </div>
+
+                <div class="hero-step">
+                    <div class="step-number">STEP 03</div>
+                    <div class="step-title">AI 추천</div>
+                    <div class="step-description">
+                        날씨에 맞는 관광지를 추천받고 일정을 조정하세요.
+                    </div>
+                </div>
             </div>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    """)
+# 5. 지역 탐색 화면
+elif page == "지역 탐색":
+    image_dir = Path(__file__).resolve().parent / "assets" / "images"
+    sources_path = image_dir / "image_sources.csv"
+    image_sources = {}
+    if sources_path.is_file():
+        image_sources = pd.read_csv(sources_path, encoding="utf-8-sig", dtype=str, keep_default_na=False).set_index("관광지ID").to_dict("index")
 
     explore, assistant = st.columns([1.65, 1], gap="large")
 
@@ -547,8 +682,7 @@ if page == "지역 탐색":
         )
 
         st.caption(
-            f"{len(places)}곳을 살펴볼 수 있어요. "
-            "사진 대신 테마 아이콘을 사용한 디자인 초안입니다."
+            f"{len(places)}곳을 살펴볼 수 있어요."
         )
 
         if places.empty:
@@ -564,11 +698,40 @@ if page == "지역 탐색":
             place_theme = place["테마명"]
             icon = theme_icons.get(place_theme, "📍")
 
+            image_path = next(
+                (image_dir / f"{place_id}{suffix}" for suffix in (".jpg", ".png")
+                 if (image_dir / f"{place_id}{suffix}").is_file()),
+                None,
+            )
+
+            if image_path:
+                image_html = (
+                    f'<img class="place-photo" '
+                    f'src="{get_local_image(str(image_path))}" '
+                    f'alt="{escape(str(place_name))}">'
+                )
+                source = image_sources.get(place_id, {})
+                author = escape(str(source.get("저작자", "")))
+                source_url = escape(str(source.get("출처URL", "")), quote=True)
+                license_url = escape(str(source.get("이용조건URL", "")), quote=True)
+                license_name = escape(str(source.get("이용조건", "")), quote=True)
+                credit_html = (
+                    '<div class="place-credit">'
+                    f'사진 출처: <a href="{source_url}" target="_blank" rel="noopener noreferrer">{author}</a>'
+                    f' · <a href="{license_url}" title="{license_name}" target="_blank" rel="noopener noreferrer">이용 조건</a>'
+                    '</div>'
+                ) if author else ""
+            else:
+                image_html = (
+                    f'<div class="place-art">{icon}</div>'
+                )
+                credit_html = ""
+
             with card_columns[index % 3]:
                 st.markdown(
                     f"""
                     <div class="place-card">
-                        <div class="place-art">{icon}</div>
+                        {image_html}
                         <div class="place-info">
                             <div class="place-title">
                                 {escape(str(place_name))}
@@ -577,6 +740,7 @@ if page == "지역 탐색":
                                 {escape(str(place_theme))} ·
                                 {escape(str(place["실내구분"]))}
                             </div>
+                            {credit_html}
                         </div>
                     </div>
                     """,
@@ -588,12 +752,15 @@ if page == "지역 탐색":
 
                 if st.button("내 여행에 담기", key=f"save_{place_id}"):
                     st.session_state.itinerary.append({
-                        "일정ID": uuid4().hex, "날짜": datetime.now(KST).date().isoformat(), "시간": "10:00",
-                        "관광지ID": place_id, "관광지명": place_name,
+                        "일정ID": uuid4().hex,
+                        "날짜": datetime.now(KST).date().isoformat(),
+                        "시간": "10:00",
+                        "관광지ID": place_id,
+                        "관광지명": place_name,
                     })
                     st.session_state.editor_version += 1
                     clear_result()
-                    st.success("내 여행에 담았습니다. 내 여행에서 날짜와 시간을 수정해 주세요.")
+                    st.success("내 여행에 담았습니다. 내 여행에서 날짜와 시간을 수정 해 주세요.")
 
                 st.write("")
 
