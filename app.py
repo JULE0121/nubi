@@ -16,7 +16,7 @@ from src.weather_api import get_attraction_weather, KST
 from src.weather import judge_hourly
 from src.agent_tools import recommend_weather_places
 from src.attractions import DATA_PATH, load_attractions
-from src.recommend import THEME_WEIGHT, DISTANCE_WEIGHT, recommend_attractions, recommend_trip_candidates
+from src.recommend import recommend_attractions, recommend_trip_candidates
 
 # 1. 페이지 설정
 st.set_page_config(
@@ -124,8 +124,6 @@ hr {
 [class*="st-key-place_"],
 [class*="st-key-home_region_"],
 .st-key-ai_trip,
-.st-key-add_card,
-.st-key-settings_card,
 .st-key-ai_panel,
 [class*="st-key-stop_"] {
     border:1px solid #DEDED5!important;
@@ -688,7 +686,6 @@ def save_travel_dates():
     st.session_state.travel_start = st.session_state.travel_start_input
     st.session_state.travel_end = max(st.session_state.travel_start, st.session_state.travel_end_input)
     st.session_state.travel_end_input = st.session_state.travel_end
-    st.session_state.pop("similar_places", None)
 
 
 def change_theme(theme):
@@ -704,13 +701,11 @@ def add_schedule(place_id, visit_date, visit_time):
     })
     st.session_state.editor_version += 1
     clear_result()
-    st.session_state.pop("similar_places", None)
 
 
 attractions = get_attractions()
 
-# 현재 CSV의 "(고성)봉포해변" 같은 이름에서 지역을 추출한다.
-# 별도 지역 컬럼을 정리하면 그 컬럼을 사용하도록 바꾸면 된다.
+# 관광지명 앞의 괄호에서 지역을 추출한다.
 attractions["지역"] = (
     attractions["관광지명"]
     .str.extract(r"^\(([^)]+)\)", expand=False)
@@ -727,10 +722,9 @@ ids_by_label = {label: place_id for place_id, label in labels.items()}
 names = dict(zip(attractions["관광지ID"], attractions["관광지명"]))
 
 
-# 2. 화면이 다시 실행돼도 일정과 마지막 결과 유지
+# 화면이 다시 실행돼도 일정 유지
 for key, value in {
-    "itinerary": [], "recommendation_result": None,
-    "recommendation_conditions": None, "editor_version": 0,
+    "itinerary": [], "editor_version": 0,
 }.items():
     if key not in st.session_state:
         st.session_state[key] = value
@@ -743,12 +737,6 @@ if "agent_state" not in st.session_state:
 
 def clear_result():
     st.session_state.agent_state = {}
-    st.session_state.design_recommendations = None
-    st.session_state.design_recommendation_source = None
-    st.session_state.pop("weather_map_result", None)
-    st.session_state.recommendation_result = None
-    st.session_state.recommendation_conditions = None
-
 
 
 regions = sorted(attractions["지역"].unique())
@@ -758,16 +746,9 @@ if "explore_region" not in st.session_state:
         "속초" if "속초" in regions else regions[0]
     )
 
-if "design_recommendations" not in st.session_state:
-    st.session_state.design_recommendations = None
-
-if "design_recommendation_source" not in st.session_state:
-    st.session_state.design_recommendation_source = None
 
 if "visible_places" not in st.session_state:
     st.session_state.visible_places = 6
-
-
 
 
 model_changed = st.session_state.get("chat_model") != CHAT_MODEL
@@ -1037,36 +1018,14 @@ def change_region(region):
     st.session_state.visible_places = 6
 
 
-def find_alternatives(place_id, place_name):
-    """실제 추천 함수를 호출하고 결과를 화면 상태에 보관한다."""
-    try:
-        result = recommend_attractions(
-            attraction_id=place_id,
-            top_n=5,
-            max_distance_km=10,
-        )
-
-        st.session_state.design_recommendations = result
-        st.session_state.design_recommendation_source = place_name
-
-    except ValueError as error:
-        st.error(str(error))
-
-
 def go_to_page(page, region=None):
     if region:
         change_region(region)
     st.session_state.navigation = page
 
 
-def select_trip_target(schedule_id):
-    st.session_state.trip_mode = "기존 일정 위치"
-    st.session_state.trip_use_schedule = True
-    st.session_state.trip_target = next(i for i, row in enumerate(st.session_state.itinerary) if row['일정ID'] == schedule_id)
-
-
 # 3. 상단 로고와 메뉴
-logo, space, menu = st.columns(
+logo, _, menu = st.columns(
     [1, 1, 3],
     vertical_alignment="center"
 )
@@ -1434,11 +1393,6 @@ elif page == "내 여행":
                             st.session_state.pop('delete_confirm', None)
                             st.session_state.editing_schedule = sid
                     forecast = st.session_state.get("trip_weather", {}).get((item["관광지ID"], day, item["시간"]))
-                    weather_result = st.session_state.get("weather_map_result")
-                    if not forecast and weather_result:
-                        context = weather_result["context"]
-                        if context[1:] == (day, item["시간"], item["관광지ID"]):
-                            forecast = weather_result["result"]["source"]["forecast"]
                     if forecast:
                         if forecast["status"] == "unavailable":
                             st.caption(forecast["message"])
@@ -1491,8 +1445,6 @@ elif page == "내 여행":
                 st.caption("표를 편집한 뒤 ‘일정 수정 저장’을 눌러 주세요. 일정은 현재 세션에만 저장됩니다.")
             else:
                 st.info("일정을 추가하거나 아래에서 기준 관광지를 직접 선택하세요.")
-
-
 
 
     if st.session_state.get('editing_schedule'):
