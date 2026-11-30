@@ -8,6 +8,8 @@ NUBI의 데이터 분석과 규칙 설계에 사용하는 KNIME 워크플로우�
 | 폴더 | 목적 | 현재 범위 |
 | --- | --- | --- |
 | `nubi-workflow/` | 월별 기상과 관광지 방문객 수의 상관관계 탐색 | 전체 및 관측지점별 선형 상관분석 |
+| `daily-weather-suitability/` | 일별 기상 적합도 생성 | 일별 CSV와 Rule Engine 기준 |
+| `daily-visitors-analysis/` | 일별 날씨·외지인 방문자 분석 | 방문자지수, Numeric Binner, GroupBy, 상관분석 |
 | `NUBI_Recommendation/` | 관광지–관측소 연결과 날씨 적합도 규칙 설계 | 월별 규칙 검증용 초안 CSV 생성 |
 
 ### nubi-workflow — 상관관계 탐색
@@ -25,7 +27,7 @@ NUBI의 데이터 분석과 규칙 설계에 사용하는 KNIME 워크플로우�
 - 출력: `data/processed/weather_suitability_monthly_draft.csv`
 - 현재 출력: 관광지 323곳, 8,075행
 
-## 데이터 처리 기준
+## 월별 데이터 처리 기준
 
 관측소까지의 거리가 30km를 넘으면 `거리_신뢰`를 `주의`, 나머지는 `정상`으로 표시합니다.
 
@@ -43,7 +45,7 @@ NUBI의 데이터 분석과 규칙 설계에 사용하는 KNIME 워크플로우�
 ## 알려진 한계
 
 - 월별 자료는 규칙 검증용 초안이며, 실시간 관광지 추천에 직접 사용하지 않습니다.
-- 실제 추천에는 일 단위 날씨 API의 일 강수량·일 최고기온에 맞춘 기준을 별도로 설계합니다.
+- 실제 방문 시간 추천에는 Open-Meteo 시간별 예보와 Python 시간별 규칙을 적용합니다.
 - 현재 판정에는 최고기온 조건이 반영되지 않았습니다.
 - 실내를 항상 적합으로 처리하는 것은 초안의 단순화된 가정입니다.
 - 강수량 결측 처리는 월별 행 자체가 없는 경우나 모든 기상 변수의 결측을 포괄하지 않습니다.
@@ -56,3 +58,12 @@ NUBI의 데이터 분석과 규칙 설계에 사용하는 KNIME 워크플로우�
 2. 원본 자료를 `data/raw/`에 준비하고 Reader 노드의 경로를 지정합니다.
 3. `NUBI_Recommendation`의 CSV Writer 출력 경로를 확인합니다. 현재 설정은 같은 이름의 파일이 있으면 덮어씁니다.
 4. 워크플로우를 실행하고 분석 결과와 출력 CSV를 확인합니다.
+
+
+## 일별 워크플로
+
+`daily-weather-suitability`는 기존 `NUBI_Recommendation daily` 폴더, `daily-visitors-analysis`는 기존 `nubi-workflow 복사본` 폴더의 이름을 정리한 것입니다. 분석 노드와 기준은 유지했습니다. 일별 임계값·결측 처리와 실제 비교 결과는 [일별 분석 기록](../docs/daily_weather_rules.md)을 참고하세요.
+
+KNIME에서 새 이름의 폴더를 불러온 뒤 Reader의 입력과 Writer의 출력을 확인하세요. 원본은 Git에 없으므로 분석을 재실행하려면 별도로 준비해야 합니다. 저장된 노드 설정과 workflow.svg는 포함하고 실행 캐시는 제외합니다.
+
+공유본의 개인 절대 경로는 `/path/to/nubi/...`로 바꿨습니다. 이는 실제 경로가 아니므로 KNIME에서 Reader/Writer 경로를 다시 지정한 후 실행하세요. 원래 로컬 설정은 작업 중 `/tmp/nubi-workflow-local-backup/`에 임시 보관했습니다.

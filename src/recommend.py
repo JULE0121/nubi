@@ -1,13 +1,22 @@
 """위치·테마 기반 추천. 월별 초안과 테스트 날씨 판정은 선택해서 적용한다."""
 
 import argparse
+from functools import lru_cache
+from pathlib import Path
+
+import pandas as pd
 from math import isfinite
 from numbers import Real
 
-from src.attractions import load_attractions
+from src.attractions import load_attractions, ATTRACTION_ALIASES
 from src.distance import calculate_distance
 from src.similarity import get_theme_similarity
 from src.weather import get_monthly_suitability
+
+
+# KNIME 설문 중요도 평균을 합계 1로 정규화한 값
+THEME_WEIGHT = 0.48571428571428565
+DISTANCE_WEIGHT = 0.5142857142857143
 
 
 def _number(value, label):
@@ -25,7 +34,7 @@ def _coordinates(lat, lon):
 
 def recommend_attractions(
     attraction_id=None, top_n=5, *, user_lat=None, user_lon=None,
-    location_mode="itinerary", max_distance_km=None,
+    location_mode="itinerary", max_distance_km=10.0,
     indoor_preference=None, weather=None, month=None, include_normal=False,
 ):
     """적합 후보를 우선 추천하고, 선택 시 부족한 자리를 보통 후보로 채운다.
@@ -65,7 +74,9 @@ def recommend_attractions(
     if location_mode in ("itinerary", "both") and source is None:
         raise ValueError("기존 일정의 관광지ID가 필요합니다.")
 
-    candidates = attractions[attractions["관광지ID"] != attraction_id].copy()
+    source_id = ATTRACTION_ALIASES.get(attraction_id, attraction_id)
+    candidates = attractions[~attractions['관광지ID'].isin(ATTRACTION_ALIASES)].copy()
+    candidates = candidates[candidates['관광지ID'] != source_id].copy()
     if indoor_preference is not None:
         candidates = candidates[candidates["실내구분"] == indoor_preference].copy()
 
@@ -105,8 +116,8 @@ def recommend_attractions(
             theme: get_theme_similarity(source["테마명"], theme)
             for theme in candidates["테마명"].unique()
         }
-        candidates["테마유사도"] = candidates["테마명"].map(theme_scores)
-        candidates["추천점수"] = 0.6 * candidates["테마유사도"] + 0.4 * candidates["거리점수"]
+        candidates["테마유사도"] = candidates["테마명"].map(theme_scores).astype(float)
+        candidates["추천점수"] = THEME_WEIGHT * candidates["테마유사도"] + DISTANCE_WEIGHT * candidates["거리점수"]
     else:
         candidates["테마유사도"] = float("nan")
         candidates["추천점수"] = candidates["거리점수"]
@@ -117,6 +128,87 @@ def recommend_attractions(
     ).head(top_n)[columns].reset_index(drop=True))
 
 
+# 과거 날씨는 보조 점수로만 사용한다. 예보 확률이 아니다.
+HISTORY_WEIGHT = 0.2
+MIN_HISTORY_DAYS = 10
+MIN_HISTORY_COVERAGE = 0.5
+
+
+@lru_cache(maxsize=1)
+def load_daily_history():
+    root = Path(__file__).resolve().parent.parent
+    daily = pd.read_csv(root / 'data/processed/weather_suitability_daily.csv')
+
+    daily['일시'] = pd.to_datetime(daily['일시'])
+
+    if daily.duplicated(['관광지ID', '일시']).any():
+        raise ValueError('일별 자료의 관광지와 날짜 중복을 확인해 주세요.')
+
+    # KNIME 판정 결과 중 판단보류를 제외하고 사용
+    daily['사용가능'] = daily['날씨적합도'].isin(
+        ['적합', '보통', '부적합']
+    )
+
+    return daily
+
+
+@lru_cache(maxsize=128)
+def get_history_scores(visit_date):
+    """방문 월의 과거 기록을 집계한다. 미래 관측자료는 사용하지 않는다."""
+    visit = pd.Timestamp(visit_date)
+    daily = load_daily_history()
+    rows = daily[(daily['일시'].dt.month == visit.month) & (daily['일시'] < visit)]
+    result = []
+    for place_id, group in rows.groupby('관광지ID'):
+        valid = group[group['사용가능']]
+        count = len(valid)
+        coverage = count / len(group)
+        ratio = None
+        if count >= MIN_HISTORY_DAYS and coverage >= MIN_HISTORY_COVERAGE:
+            ratio = float(valid['날씨적합도'].eq('적합').mean())
+        result.append({'관광지ID': place_id, '과거적합비율': ratio,
+                       '사용일수': count, '전체기록일수': len(group),
+                       '제외일수': len(group) - count})
+    return pd.DataFrame(result, columns=['관광지ID', '과거적합비율', '사용일수',
+                                         '전체기록일수', '제외일수'])
+
+
+def recommend_trip_candidates(region, visit_date, preferred_theme=None,
+                              previous_id=None, excluded_ids=None):
+    """지역 후보를 테마·거리와 과거 적합 비율로 정렬한다."""
+    places = load_attractions()
+    region = region.strip()
+    if region.endswith(('시', '군')):
+        region = region[:-1]
+    regions = places['관광지명'].str.extract(r'^\(([^)]+)\)', expand=False)
+    candidates = places[regions == region].copy()
+    if candidates.empty:
+        raise ValueError('관광지 자료에 있는 시군을 지정해 주세요. 예: 강릉, 속초')
+    if preferred_theme is not None and preferred_theme not in places['테마명'].unique():
+        raise ValueError('선호 테마는 ' + ', '.join(sorted(places['테마명'].unique())))
+    excluded = [ATTRACTION_ALIASES.get(place_id, place_id) for place_id in (excluded_ids or [])]
+    candidates = candidates[~candidates['관광지ID'].isin(list(ATTRACTION_ALIASES) + excluded)].copy()
+    candidates = candidates[candidates['위도(도)'].between(-90, 90)
+                            & candidates['경도(도)'].between(-180, 180)].copy()
+    candidates['테마유사도'] = 1.0
+    if preferred_theme is not None:
+        candidates['테마유사도'] = [get_theme_similarity(preferred_theme, theme)
+                                     for theme in candidates['테마명']]
+    candidates['거리_km'] = 0.0
+    if previous_id is not None:
+        previous = places[places['관광지ID'] == previous_id].iloc[0]
+        candidates['거리_km'] = [calculate_distance(previous['위도(도)'], previous['경도(도)'], lat, lon)
+                                 for lat, lon in zip(candidates['위도(도)'], candidates['경도(도)'])]
+    candidates['기본점수'] = (THEME_WEIGHT * candidates['테마유사도']
+                              + DISTANCE_WEIGHT / (1 + candidates['거리_km'] / 10))
+    candidates = candidates.merge(get_history_scores(visit_date), on='관광지ID', how='left')
+    # 자료 부족은 0점으로 벌점을 주지 않고, 과거 점수 조정 자체를 생략한다.
+    adjustment = (pd.to_numeric(candidates['과거적합비율']) - 0.5).fillna(0)
+    candidates['추천점수'] = candidates['기본점수'] + HISTORY_WEIGHT * adjustment
+    return candidates.sort_values(['추천점수', '거리_km', '관광지ID'],
+                                   ascending=[False, True, True]).reset_index(drop=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="위치·테마 기반 관광지 추천")
     parser.add_argument("attraction_id", nargs="?", help="기존 관광지ID (예: T039)")
@@ -124,7 +216,7 @@ if __name__ == "__main__":
     parser.add_argument("--location-mode", choices=["current", "itinerary", "both"], default="itinerary")
     parser.add_argument("--user-lat", type=float)
     parser.add_argument("--user-lon", type=float)
-    parser.add_argument("--max-distance-km", type=float)
+    parser.add_argument("--max-distance-km", type=float, default=10.0)
     parser.add_argument("--indoor-preference", choices=["실내", "실외"])
     parser.add_argument("--month", help="월별 초안 검증용 YYYY-MM")
     parser.add_argument("--include-normal", action="store_true", help="적합 후보가 부족하면 보통 후보로 보충")
