@@ -16,11 +16,3 @@ def calculate_distance(lat1, lon1, lat2, lon2):
     a = min(1.0, max(0.0, a))
 
     return 2 * 6371.0 * asin(sqrt(a))
-
-
-if __name__ == "__main__":
-    distance = calculate_distance(
-        38.244892, 128.572088,
-        38.264923, 128.557322,
-    )
-    print(f"관광지 간 거리: {distance:.2f} km")
