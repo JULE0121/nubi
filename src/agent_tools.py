@@ -135,7 +135,7 @@ def check_itinerary_weather(attraction_id: str, visit_date: str, visit_time: str
 
 def recommend_weather_places(
     attraction_id: str, visit_date: str, visit_time: str,
-    top_n: int = 5, max_distance_km: float = 30.0,
+    top_n: int = 4, max_distance_km: float = 30.0,
     indoor_preference: str | None = None, include_normal: bool = True,
 ) -> dict:
     """방문 시간의 후보별 예보로 필터링하여 추천한다. 일정은 변경하지 않는다.
