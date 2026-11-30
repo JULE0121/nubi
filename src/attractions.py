@@ -38,10 +38,3 @@ def load_attractions():
     attractions = df.drop_duplicates(subset=["관광지ID"])
 
     return attractions.reset_index(drop=True)
-
-
-if __name__ == "__main__":
-    attractions = load_attractions()
-
-    print(f"관광지 수: {len(attractions)}")
-    print(attractions.head(5).to_string(index=False))
