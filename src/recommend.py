@@ -1,4 +1,4 @@
-"""위치·테마 기반 추천. 월별 초안과 테스트 날씨 판정은 선택해서 적용한다."""
+"""테마·거리 기반 추천과 과거 일별 적합 비율을 활용한 일정 후보 선정."""
 
 import argparse
 from functools import lru_cache
