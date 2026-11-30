@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns="http://www.knime.org/2008/09/XMLConfig" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.knime.org/2008/09/XMLConfig http://www.knime.org/XMLConfig_2008_09.xsd" key="settings.xml">
+    <entry key="node_file" type="xstring" value="settings.xml"/>
+    <config key="flow_stack"/>
+    <config key="internal_node_subsettings">
+        <entry key="memory_policy" type="xstring" value="CacheSmallInMemory"/>
+    </config>
+    <config key="model">
+        <config key="renamings">
+            <config key="0">
+                <entry key="oldName" type="xstring" value="응답일시"/>
+                <entry key="newName" type="xstring" value="응답일시"/>
+            </config>
+            <config key="1">
+                <entry key="oldName" type="xstring" value="참여자"/>
+                <entry key="newName" type="xstring" value="참여자"/>
+            </config>
+            <config key="2">
+                <entry key="oldName" type="xstring" value="여행 중 날씨가 좋지 않아 여행 일정을 변경한 경험이 있나요?(*)"/>
+                <entry key="newName" type="xstring" value="변경경험"/>
+            </config>
+            <config key="3">
+                <entry key="oldName" type="xstring" value="다른 관광지로 일정을 변경할 때, 원래 가려던 곳과 비슷한 분위기나 즐길 거리가 있는 것이 얼마나 중요한가요?(*)"/>
+                <entry key="newName" type="xstring" value="테마중요도"/>
+            </config>
+            <config key="4">
+                <entry key="oldName" type="xstring" value="다른 관광지로 일정을 변경할 때, 이동 거리가 얼마나 중요한가요?(*)"/>
+                <entry key="newName" type="xstring" value="거리중요도"/>
+            </config>
+            <config key="5">
+                <entry key="oldName" type="xstring" value="관광지를 선택할 때, 그날의 날씨에 적합한 장소인지 얼마나 중요하게 생각하시나요?(*)"/>
+                <entry key="newName" type="xstring" value="날씨중요도"/>
+            </config>
+            <config key="6">
+                <entry key="oldName" type="xstring" value="날씨에 상관없이 모두 방문할 수 있는 관광지라면, 어떤 점을 더 중요하게 생각하시나요?(*)"/>
+                <entry key="newName" type="xstring" value="상대선호"/>
+            </config>
+            <config key="7">
+                <entry key="oldName" type="xstring" value="갑자기 여행 일정을 변경해야 한다면 최대 어느 정도까지 추가로 이동할 수 있나요?(*)"/>
+                <entry key="newName" type="xstring" value="허용거리"/>
+            </config>
+        </config>
+        <entry key="doNotAllowPaddedColumnName_Internals" type="xboolean" value="true"/>
+    </config>
+    <config key="nodeAnnotation">
+        <entry key="text" type="xstring" value="문항 이름 정리"/>
+        <entry key="contentType" type="xstring" value="text/plain"/>
+        <entry key="bgcolor" type="xint" value="16777215"/>
+        <entry key="x-coordinate" type="xint" value="191"/>
+        <entry key="y-coordinate" type="xint" value="331"/>
+        <entry key="width" type="xint" value="104"/>
+        <entry key="height" type="xint" value="13"/>
+        <entry key="alignment" type="xstring" value="CENTER"/>
+        <entry key="borderSize" type="xint" value="0"/>
+        <entry key="borderColor" type="xint" value="16777215"/>
+        <entry key="defFontSize" type="xint" value="11"/>
+        <entry key="annotation-version" type="xint" value="20230412"/>
+        <config key="styles"/>
+    </config>
+    <entry key="customDescription" type="xstring" isnull="true" value=""/>
+    <entry key="state" type="xstring" value="EXECUTED"/>
+    <entry key="factory" type="xstring" value="org.knime.base.node.preproc.column.renamer.ColumnRenamerNodeFactory"/>
+    <entry key="node-name" type="xstring" value="Column Renamer"/>
+    <entry key="node-bundle-name" type="xstring" value="KNIME Base Nodes"/>
+    <entry key="node-bundle-symbolic-name" type="xstring" value="org.knime.base"/>
+    <entry key="node-bundle-vendor" type="xstring" value="KNIME AG, Zurich, Switzerland"/>
+    <entry key="node-bundle-version" type="xstring" value="5.12.0.v202606261225"/>
+    <entry key="node-feature-name" type="xstring" value="KNIME Base nodes"/>
+    <entry key="node-feature-symbolic-name" type="xstring" value="org.knime.features.base.feature.group"/>
+    <entry key="node-feature-vendor" type="xstring" value="KNIME AG, Zurich, Switzerland"/>
+    <entry key="node-feature-version" type="xstring" value="5.12.0.v202606261225"/>
+    <config key="factory_settings"/>
+    <entry key="name" type="xstring" value="Column Renamer"/>
+    <entry key="hasContent" type="xboolean" value="true"/>
+    <entry key="isInactive" type="xboolean" value="false"/>
+    <config key="ports">
+        <config key="port_1">
+            <entry key="index" type="xint" value="1"/>
+            <entry key="port_spec_class" type="xstring" value="org.knime.core.data.DataTableSpec"/>
+            <entry key="port_object_class" type="xstring" value="org.knime.core.node.BufferedDataTable"/>
+            <entry key="port_object_summary" type="xstring" value="Rows: 9, Cols: 8"/>
+            <entry key="port_dir_location" type="xstring" value="port_1"/>
+        </config>
+    </config>
+    <config key="filestores">
+        <entry key="file_store_location" type="xstring" isnull="true" value=""/>
+        <entry key="file_store_id" type="xstring" value="8282c556-7c0a-43a4-b2c2-54090021b364"/>
+    </config>
+</config>
