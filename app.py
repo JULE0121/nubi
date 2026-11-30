@@ -29,96 +29,585 @@ st.set_page_config(
 # CSV에서 가져온 글자는 아래에서 escape()로 처리한다.
 st.markdown(
     """
-    <style>
+
+<style>
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
-html,body,.stApp,button,input,textarea {font-family:Pretendard,sans-serif;color:#17251E;}
+
+/* 전체 페이지 */
+html,body,.stApp,button,input,textarea {
+    font-family:Pretendard,sans-serif;
+    color:#17251E;
+}
+
 .stApp {background:#F8F6F2;}
-.block-container {max-width:1200px;padding:36px 32px 48px;}
-header[data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu,footer {display:none;}
-h1,h2,h3,h4,.stMarkdown h1,.stMarkdown h2,.stMarkdown h3 {color:#194C3B!important;}
-h1,h2 {font-size:36px!important;} h3 {font-size:24px!important;}
-p,li,label,[data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] li {font-size:16px;} [data-testid="stCaptionContainer"] p {font-size:14px;color:#59665C;}
-[data-testid="stWidgetLabel"] p {color:#59665C!important;}
-.brand {font-size:48px;font-weight:800;letter-spacing:-2px;color:#194C3B;}
+
+.block-container {
+    max-width:1200px;
+    padding:24px 32px 40px;
+}
+
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+#MainMenu,footer {
+    display:none;
+}
+
+h1,h2,h3,h4,
+.stMarkdown h1,.stMarkdown h2,.stMarkdown h3 {
+    color:#194C3B!important;
+    margin:0!important;
+    padding:6px 0!important;
+}
+
+h1,h2 {font-size:20px!important;}
+h3 {font-size:15px!important;}
+
+p,li,label,
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li {
+    font-size:14px;
+    line-height:1.65;
+}
+
+[data-testid="stCaptionContainer"] p {
+    font-size:12px;
+    color:#59665C;
+}
+
+[data-testid="stWidgetLabel"] p {
+    color:#59665C!important;
+}
+
+hr {
+    border-color:#DEDED5;
+    margin:14px 0 18px;
+}
+
+[data-testid="stVerticalBlock"] {
+    gap:12px;
+}
+
+/* 상단 로고와 메뉴 */
+.brand {
+    font-size:36px;
+    font-weight:800;
+    letter-spacing:-2px;
+    color:#194C3B;
+}
+
 .st-key-navigation {margin-left:auto;}
-.st-key-navigation [role="radiogroup"] {justify-content:flex-end;}
-.st-key-navigation button {background:transparent!important;border:0!important;border-radius:0!important;color:#789680!important;}
-.st-key-navigation button[aria-checked="true"] {color:#194C3B!important;border-bottom:2px solid #194C3B!important;font-weight:700;}
-hr {border-color:#DEDED5;margin:24px 0 30px;}
-[data-testid="stVerticalBlock"] {gap:16px;}
-[class*="st-key-place_"], [class*="st-key-home_region_"],.st-key-ai_trip,.st-key-add_card,.st-key-settings_card,.st-key-ai_panel,[class*="st-key-stop_"] {border:1px solid #DEDED5!important;border-radius:16px!important;background:#FFFDF9;padding:20px;}
-button[kind="secondary"],button[kind="primary"], [data-testid="stFormSubmitButton"] button {min-height:46px;border-radius:12px;border:1px solid #CDD8CE;font-size:16px;}
-button[kind="secondary"] {background:#FFFDF9;color:#194C3B;}
-button[kind="secondary"]:hover {background:#EDF1E9;border-color:#789680;}
-button[kind="primary"] {background:#194C3B;color:white;border-color:#194C3B;}
-[data-baseweb="select"]>div,[data-baseweb="input"],[data-baseweb="textarea"] {background:#FFFDF9!important;border-color:#CDD8CE!important;border-radius:12px!important;min-height:48px;color:#194C3B!important;}
-[data-baseweb="select"] span,input,textarea {color:#194C3B!important;-webkit-text-fill-color:#194C3B;}
-.hero {margin:12px 0 28px;}
-.hero-label,.page-kicker {font-size:14px;letter-spacing:4px;color:#789680;margin:12px 0 20px;}
-.hero-title {font-size:36px;font-weight:700;color:#194C3B;margin:0 0 20px;}
-.hero-description,.step-description {font-size:16px;line-height:1.7;color:#59665C;}
-.hero-steps {display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px;}
-.hero-step {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:24px;min-height:180px;}
-.step-number {font-size:14px;color:#789680;} .step-title {font-size:24px;font-weight:650;color:#194C3B;margin:20px 0;}
-.st-key-region_picker {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:16px;margin-bottom:16px;gap:8px;}
-.st-key-region_picker [data-testid="stVerticalBlock"],.st-key-region_picker [data-testid="stHorizontalBlock"] {gap:8px;}
-.st-key-region_picker button[kind] {min-height:38px;height:38px;padding:4px 8px;border-radius:8px;width:100%;}
-.st-key-region_picker button [data-testid="stMarkdownContainer"] p {font-size:14px;}
-.st-key-region_picker [data-baseweb="input"] {min-height:40px;height:40px;}
-.st-key-region_picker input {min-height:0;height:38px;padding-top:6px;padding-bottom:6px;}
-.st-key-region_picker hr {margin:6px 0;}
-.st-key-similar_results .place-photo,.st-key-similar_results .place-art {height:110px;}
-.st-key-similar_results [data-testid="stVerticalBlock"] {gap:8px;}
-.st-key-similar_results .destination-body {padding:8px 0 0;}
-.st-key-similar_results .photo-source {margin-top:4px;}
-.st-key-similar_results hr {margin:6px 0;}
-.place-photo {width:100%;height:190px;object-fit:cover;border-radius:12px;display:block;}
-.place-art {height:190px;background:#E1E8DD;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#59665C;}
-.destination-body {padding:14px 0 4px;}
-.place-title {font-size:18px;font-weight:700;color:#194C3B;line-height:1.4;margin-bottom:8px;}
-.place-tags {display:flex;gap:6px;flex-wrap:wrap;min-height:28px;}
-.place-tag {font-size:14px;color:#59665C;background:#EDF1E9;border-radius:6px;padding:4px 8px;}
-.photo-source {font-size:14px;color:#59665C;line-height:1.5;margin-top:8px;min-height:21px;}
-.photo-source a {color:#59665C;} .photo-source summary {cursor:pointer;}
-.st-key-home_ai {background:#194C3B;border-radius:16px;padding:28px;margin-top:28px;}
-.st-key-home_ai h3,.st-key-home_ai p {color:white!important;}
-.st-key-explore_ai {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:24px;margin-top:28px;}
-.trip-summary {display:grid;grid-template-columns:repeat(3,1fr);background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:24px;margin:12px 0 28px;}
-.trip-summary>div {padding:0 20px;border-right:1px solid #DEDED5;} .trip-summary>div:last-child {border:0;}
-.trip-summary small {display:block;color:#789680;font-size:14px;margin-bottom:12px;}
-.trip-summary strong {font-size:24px;color:#194C3B;line-height:1.5;}
-.day-label {display:flex;align-items:center;justify-content:space-between;background:#194C3B;color:white;padding:14px 18px;border-radius:12px;font-size:18px;font-weight:650;}
-.day-label small {display:block;font-size:14px;font-weight:400;margin:0;}
-.timeline-time {color:#789680;font-size:14px;}
-.st-key-trip_timeline [class*="st-key-stop_"] {margin-left:20px;border-left:2px solid #CDD8CE;padding-left:18px;position:relative;}
-.st-key-trip_timeline [class*="st-key-stop_"]::before {content:"";position:absolute;left:-6px;top:24px;width:10px;height:10px;border-radius:50%;background:#194C3B;}
-.st-key-ai_panel {background:#FFFDF9;border-radius:16px;}
-.st-key-chat_messages {overflow-x:hidden;border:0!important;}
-[data-testid="stChatMessage"] {width:fit-content;max-width:88%;padding:16px;border-radius:16px;background:#EEEEEC;color:#26332B;gap:0;}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {margin-left:auto;max-width:80%;background:#DFE9DB;color:#194C3B;}
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"]::before {content:"NUBI AI";display:block;font-size:14px;font-weight:700;margin-bottom:8px;}
-[data-testid="stChatMessageAvatarUser"],[data-testid="stChatMessageAvatarAssistant"] {display:none;}
-[data-testid="stChatMessageContent"] {min-width:0;overflow-wrap:anywhere;}
-[data-testid="stChatMessageContent"] p,[data-testid="stChatMessageContent"] li {line-height:1.7;color:inherit;}
-[data-testid="stChatMessageContent"] table,[data-testid="stChatMessageContent"] pre {max-width:100%;overflow-x:auto;display:block;}
-.st-key-chat_composer {border-top:1px solid #DEDED5;padding-top:16px;}
-[data-testid="stChatInput"] {background:#FFFDF9;border:1px solid #CDD8CE;border-radius:12px;}
-[data-testid="stChatInput"] textarea {background:#FFFDF9;}
-.mini-day {padding:12px;background:#EDF1E9;color:#194C3B;font-weight:700;border-radius:10px;}
-.mini-stop {border-left:2px solid #CDD8CE;padding:8px 12px;color:#194C3B;line-height:1.6;}
-.mini-stop small {color:#789680;display:block;}
-[class*="st-key-stop_"] {padding:14px!important;}
-.st-key-recommend_panel {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:18px;}
-.st-key-recommend_purpose button {border-radius:8px;min-height:38px;background:#FFFDF9;color:#194C3B;}
-.st-key-recommend_purpose button[aria-checked="true"] {background:#194C3B!important;color:white!important;}
-.st-key-recommend_panel button[kind] {min-height:38px;border-radius:8px;}
-.st-key-recommend_panel [data-baseweb="input"],.st-key-recommend_panel [data-baseweb="select"]>div {min-height:40px;}
-.st-key-recommend_panel [data-testid="stVerticalBlock"] {gap:10px;}
-.st-key-chat_messages .place-photo,.st-key-chat_messages .place-art {height:110px;}
-.st-key-chat_messages .place-title {font-size:16px;}
-.st-key-chat_messages .place-tag {font-size:13px;padding:3px;}
-.st-key-chat_messages .destination-body {padding:8px 0 0;}
-    </style>
+
+.st-key-navigation [role="radiogroup"] {
+    justify-content:flex-end;
+}
+
+.st-key-navigation button {
+    background:transparent!important;
+    border:0!important;
+    border-radius:0!important;
+    color:#789680!important;
+    min-height:32px;
+    padding:4px 12px;
+}
+
+.st-key-navigation button p {
+    font-size:14px!important;
+}
+
+.st-key-navigation button[aria-checked="true"] {
+    color:#194C3B!important;
+    border-bottom:2px solid #194C3B!important;
+    font-weight:700;
+}
+
+/* 공통 카드 */
+[class*="st-key-place_"],
+[class*="st-key-home_region_"],
+.st-key-ai_trip,
+.st-key-add_card,
+.st-key-settings_card,
+.st-key-ai_panel,
+[class*="st-key-stop_"] {
+    border:1px solid #DEDED5!important;
+    border-radius:12px!important;
+    background:#FFFDF9;
+    padding:18px;
+}
+
+/* 공통 버튼 */
+button[kind="secondary"],
+button[kind="primary"],
+[data-testid="stFormSubmitButton"] button {
+    min-height:34px;
+    border-radius:8px;
+    border:1px solid #CDD8CE;
+    font-size:14px;
+    padding:4px 10px;
+}
+
+button[kind="secondary"] {
+    background:#FFFDF9;
+    color:#194C3B;
+}
+
+button[kind="secondary"]:hover {
+    background:#EDF1E9;
+    border-color:#789680;
+}
+
+button[kind="primary"] {
+    background:#194C3B;
+    color:white;
+    border-color:#194C3B;
+}
+
+/* 공통 입력창 */
+[data-baseweb="select"]>div,
+[data-baseweb="input"],
+[data-baseweb="textarea"] {
+    background:#FFFDF9!important;
+    border-color:#CDD8CE!important;
+    border-radius:8px!important;
+    min-height:34px;
+    color:#194C3B!important;
+}
+
+[data-baseweb="select"] span,input,textarea {
+    color:#194C3B!important;
+    -webkit-text-fill-color:#194C3B;
+}
+
+/* 홈 화면 및 페이지 제목 */
+.hero {margin:8px 0 20px;}
+
+.hero-label,.page-kicker {
+    font-size:11px;
+    letter-spacing:3px;
+    color:#789680;
+    margin:6px 0 10px;
+}
+
+.hero-title {
+    font-size:26px;
+    font-weight:700;
+    color:#194C3B;
+    margin:0 0 12px;
+}
+
+.hero-description,.step-description {
+    font-size:14px;
+    line-height:1.65;
+    color:#59665C;
+}
+
+.hero-steps {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:12px;
+    margin-top:20px;
+}
+
+.hero-step {
+    background:#FFFDF9;
+    border:1px solid #DEDED5;
+    border-radius:12px;
+    padding:18px;
+    min-height:100px;
+}
+
+.step-number {
+    font-size:12px;
+    color:#789680;
+}
+
+.step-title {
+    font-size:18px;
+    font-weight:650;
+    color:#194C3B;
+    margin:10px 0;
+}
+
+/* 지역 탐색 조건 */
+.st-key-region_picker {
+    background:#FFFDF9;
+    border:1px solid #DEDED5;
+    border-radius:12px;
+    padding:16px;
+    margin-bottom:14px;
+}
+
+.st-key-region_picker [data-testid="stVerticalBlock"],
+.st-key-region_picker [data-testid="stHorizontalBlock"] {
+    gap:8px;
+}
+
+.st-key-region_picker button[kind] {
+    min-height:30px;
+    height:30px;
+    padding:4px 8px;
+    border-radius:8px;
+    width:100%;
+}
+
+.st-key-region_picker button [data-testid="stMarkdownContainer"] p {
+    font-size:13px;
+}
+
+.st-key-region_picker [data-baseweb="input"] {
+    min-height:34px;
+    height:34px;
+}
+
+.st-key-region_picker input {
+    min-height:0;
+    height:32px;
+    padding-top:4px;
+    padding-bottom:4px;
+}
+
+.st-key-region_picker hr {
+    margin:6px 0;
+}
+
+/* 관광지 사진 및 정보 */
+.place-photo,.place-art {
+    height:140px;
+    border-radius:10px;
+}
+
+.place-photo {
+    width:100%;
+    object-fit:cover;
+    display:block;
+}
+
+.place-art {
+    background:#E1E8DD;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#59665C;
+}
+
+.destination-body {
+    padding:10px 0 4px;
+}
+
+.place-title {
+    font-size:16px;
+    font-weight:700;
+    color:#194C3B;
+    line-height:1.4;
+    margin-bottom:6px;
+}
+
+.place-tags {
+    display:flex;
+    gap:6px;
+    flex-wrap:wrap;
+    min-height:22px;
+}
+
+.place-tag {
+    font-size:12px;
+    color:#59665C;
+    background:#EDF1E9;
+    border-radius:6px;
+    padding:3px 6px;
+}
+
+/* 홈 및 지역 탐색 AI 안내 */
+.st-key-home_ai,.st-key-explore_ai {
+    border-radius:12px;
+    padding:20px;
+    margin-top:24px;
+}
+
+.st-key-home_ai {
+    background:#194C3B;
+}
+
+.st-key-home_ai h3,.st-key-home_ai p {
+    color:white!important;
+}
+
+.st-key-home_ai button[kind="secondary"] p {
+    color:#194C3B!important;
+}
+
+.st-key-explore_ai {
+    background:#FFFDF9;
+    border:1px solid #DEDED5;
+}
+
+/* 내 여행 요약 */
+.trip-summary {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    background:#FFFDF9;
+    border:1px solid #DEDED5;
+    border-radius:12px;
+    padding:18px;
+    margin:10px 0 20px;
+}
+
+.trip-summary>div {
+    padding:0 12px;
+    border-right:1px solid #DEDED5;
+}
+
+.trip-summary>div:last-child {border:0;}
+
+.trip-summary small {
+    display:block;
+    color:#789680;
+    font-size:12px;
+    margin-bottom:8px;
+}
+
+.trip-summary strong {
+    font-size:20px;
+    color:#194C3B;
+    line-height:1.5;
+}
+
+/* 여행 일정 타임라인 */
+.day-label {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    background:#194C3B;
+    color:white;
+    padding:10px 14px;
+    border-radius:10px;
+    font-size:16px;
+    font-weight:650;
+}
+
+.day-label small {
+    display:block;
+    font-size:12px;
+    font-weight:400;
+    margin:0;
+}
+
+.timeline-time {
+    color:#789680;
+    font-size:12px;
+}
+
+.st-key-trip_timeline [class*="st-key-stop_"] {
+    margin-left:14px;
+    border-left:2px solid #CDD8CE!important;
+    padding:14px!important;
+    position:relative;
+}
+
+.st-key-trip_timeline [class*="st-key-stop_"]::before {
+    content:"";
+    position:absolute;
+    left:-5px;
+    top:16px;
+    width:8px;
+    height:8px;
+    border-radius:50%;
+    background:#194C3B;
+}
+
+.st-key-trip_timeline .destination-body {
+    padding:0;
+}
+
+.st-key-trip_timeline .place-title {
+    font-size:17px;
+}
+
+.st-key-trip_timeline [data-testid="stVerticalBlock"] {
+    gap:8px;
+}
+
+/* 여행지 추천 패널 */
+.st-key-recommend_panel {
+    background:#FFFDF9;
+    border:1px solid #DEDED5;
+    border-radius:12px;
+    padding:16px;
+}
+
+.st-key-recommend_purpose button {
+    border-radius:8px;
+    min-height:32px;
+    background:#FFFDF9;
+    color:#194C3B;
+}
+
+.st-key-recommend_purpose button[aria-checked="true"] {
+    background:#194C3B!important;
+    color:white!important;
+}
+
+.st-key-recommend_panel button[kind] {
+    min-height:32px;
+    border-radius:8px;
+}
+
+.st-key-recommend_panel [data-baseweb="input"],
+.st-key-recommend_panel [data-baseweb="select"]>div {
+    min-height:34px;
+}
+
+.st-key-recommend_panel [data-testid="stVerticalBlock"] {
+    gap:10px;
+}
+
+.st-key-similar_results .place-photo,
+.st-key-similar_results .place-art {
+    height:110px;
+}
+
+.st-key-similar_results [data-testid="stVerticalBlock"] {
+    gap:8px;
+}
+
+.st-key-similar_results .destination-body {
+    padding:8px 0 2px;
+}
+
+.st-key-similar_results hr {
+    margin:10px 0;
+}
+
+/* AI 채팅 */
+.st-key-chat_messages {
+    overflow-x:hidden;
+    border:0!important;
+    gap:16px;
+}
+
+[data-testid="stChatMessage"] {
+    width:fit-content;
+    max-width:88%;
+    padding:14px 16px;
+    border-radius:12px;
+    background:#EEEEEC;
+    color:#26332B;
+    gap:0;
+}
+
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    margin-left:auto;
+    max-width:80%;
+    background:#DFE9DB;
+    color:#194C3B;
+}
+
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"])
+[data-testid="stChatMessageContent"]::before {
+    content:"NUBI AI";
+    display:block;
+    font-size:13px;
+    font-weight:700;
+    margin-bottom:6px;
+}
+
+[data-testid="stChatMessageAvatarUser"],
+[data-testid="stChatMessageAvatarAssistant"] {
+    display:none;
+}
+
+[data-testid="stChatMessageContent"] {
+    min-width:0;
+    overflow-wrap:anywhere;
+}
+
+[data-testid="stChatMessageContent"] p,
+[data-testid="stChatMessageContent"] li {
+    line-height:1.7;
+    color:inherit;
+}
+
+[data-testid="stChatMessageContent"] table,
+[data-testid="stChatMessageContent"] pre {
+    max-width:100%;
+    overflow-x:auto;
+    display:block;
+}
+
+.st-key-chat_composer {
+    border-top:1px solid #DEDED5;
+    padding-top:14px;
+}
+
+[data-testid="stChatInput"] {
+    background:#FFFDF9;
+    border:1px solid #CDD8CE;
+    border-radius:8px;
+}
+
+[data-testid="stChatInput"] textarea {
+    background:#FFFDF9;
+}
+
+.st-key-chat_messages .place-photo,
+.st-key-chat_messages .place-art {
+    height:100px;
+}
+
+.st-key-chat_messages .place-title {
+    font-size:14px;
+}
+
+.st-key-chat_messages .place-tag {
+    font-size:12px;
+    padding:3px;
+}
+
+.st-key-chat_messages .destination-body {
+    padding:8px 0 2px;
+}
+
+/* AI 내 여행 요약 */
+.mini-day {
+    padding:10px;
+    background:#EDF1E9;
+    color:#194C3B;
+    font-weight:700;
+    border-radius:8px;
+}
+
+.mini-stop {
+    border-left:2px solid #CDD8CE;
+    padding:7px 10px;
+    color:#194C3B;
+    line-height:1.6;
+}
+
+.mini-stop small {
+    color:#789680;
+    display:block;
+}
+
+/* 하단 공통 안내 */
+.footer-brand {
+    font-size:20px;
+    font-weight:800;
+    color:#194C3B;
+}
+
+.st-key-nubi_footer button[kind="secondary"] {
+    background:transparent;
+    border:none;
+    color:#789680;
+    font-size:13px;
+    font-weight:400;
+}
+
+.st-key-nubi_footer button[kind="secondary"]:hover {
+    background:transparent;
+    color:#194C3B;
+    text-decoration:underline;
+}
+</style>
     """,
     unsafe_allow_html=True,
 )
@@ -144,7 +633,6 @@ def get_image_sources():
         return {}
     return pd.read_csv(path, dtype=str, keep_default_na=False).set_index("관광지ID").to_dict("index")
 
-
 def show_place(place, compact=False, region_title=None):
     place_id = str(place["관광지ID"])
     name = escape(str(place["관광지명"]))
@@ -153,22 +641,40 @@ def show_place(place, compact=False, region_title=None):
                  if (image_dir / f"{place_id}{ext}").is_file()), None)
     photo = (f'<img class="place-photo" src="{get_local_image(str(path))}" alt="{name}">'
              if path else '<div class="place-art">사진 준비 중</div>')
-    source = get_image_sources().get(place_id, {})
-    credit = '<div class="photo-source">사진 미등록</div>'
-    if source.get("저작자"):
-        credit = ('<details class="photo-source"><summary>사진 출처 · 이용 조건</summary>'
-                  f'<a href="{escape(source.get("출처URL", ""), quote=True)}" target="_blank" rel="noopener noreferrer">'
-                  f'{escape(source["저작자"])}</a><br>'
-                  f'<a href="{escape(source.get("이용조건URL", ""), quote=True)}" target="_blank" rel="noopener noreferrer">'
-                  f'{escape(source.get("이용조건", ""))}</a></details>')
+
     if compact:
-        photo, credit = '', ''
+        photo = ''
+
     st.html(photo + '<div class="destination-body">'
             f'<div class="place-title">{escape(region_title) if region_title else name}</div><div class="place-tags">'
             f'<span class="place-tag">{escape(str(place.get("테마명", "")))}</span>'
             f'<span class="place-tag">{escape(str(place.get("실내구분", "")))}</span>'
-            '</div></div>' + credit)
+            '</div></div>')
 
+
+@st.dialog("사진 출처 및 이용 안내", width="large")
+def show_photo_sources():
+    sources = get_image_sources()
+
+    st.caption("NUBI에서 사용하는 관광지 사진의 출처 및 이용 조건입니다.")
+
+    keyword = st.text_input("관광지 검색", placeholder="관광지명을 입력하세요")
+
+    for source in sources.values():
+        name = source.get("관광지명", "")
+
+        if keyword.strip() not in name:
+            continue
+
+        st.markdown(f"**{name}**")
+        st.caption(f'저작자: {source.get("저작자", "")}')
+        st.caption(f'이용 조건: {source.get("이용조건", "")}')
+
+        st.markdown(
+            f'[사진 원본]({source.get("출처URL", "")}) · '
+            f'[이용 조건 자세히 보기]({source.get("이용조건URL", "")})'
+        )
+        st.divider()
 
 # 위젯과 별도 키에 저장하여 페이지를 이동해도 선택을 유지한다.
 if "travel_start" not in st.session_state:
@@ -765,17 +1271,22 @@ elif page == "내 여행":
                             st.write(forecast['weather_description'])
                             st.caption(f"예보 {forecast['forecast_time']} · 출처 Open-Meteo")
                             st.dataframe(pd.DataFrame([{'항목': key, '값': str(value), '단위':forecast['units'].get(key, '')} for key, value in forecast['values'].items()]), hide_index=True)
-            max_distance = None
-            if st.checkbox('최대 거리 설정', value=True):
-                max_distance = st.number_input('최대 거리(km)', min_value=1.0, value=30.0, step=5.0)
-            indoor = st.segmented_control('실내외 조건', ['전체', '실내', '실외'],
-                                          default='전체', key='recommend_indoor', width='stretch') or '전체'
+            if is_new:
+                max_distance = 30.0
+                indoor = '전체'
+            else:
+                max_distance = None
+                if st.checkbox('최대 거리 설정', value=True):
+                    max_distance = st.number_input('최대 거리(km)', min_value=1.0, value=30.0, step=5.0)
+
+                indoor = st.segmented_control('실내외 조건', ['전체', '실내', '실외'],
+                                  default='전체', key='recommend_indoor', width='stretch') or '전체'
             weather_supported = mode == 'itinerary'
             use_weather = st.checkbox('방문 날짜의 날씨 반영', value=False, disabled=not weather_supported)
             use_weather = use_weather and weather_supported
             if not weather_supported:
                 st.caption('현재 위치 기반 추천에서는 날씨를 반영하지 않습니다.')
-            top_n = st.slider('추천 개수', 1, 10, 5)
+            top_n = st.slider('추천 개수', 1, 10, 4)
             month, include_normal = None, False
             if not is_new and not use_weather:
                 with st.expander('과거 월별 규칙 테스트'):
@@ -1010,3 +1521,16 @@ else:
         st.button('내 여행 자세히 보기', on_click=go_to_page, args=('내 여행',), use_container_width=True)
     with chat_panel, st.container(border=True, key='ai_panel'):
         show_chatbot()
+# 페이지 하단 공통 안내
+st.divider()
+
+with st.container(key="nubi_footer"):
+    left, right = st.columns([7, 3])
+
+    with left:
+        st.html('<div class="footer-brand">nubi.</div>')
+        st.caption("© 2026 NUBI")
+
+    with right:
+        if st.button("사진 출처 및 이용 안내", key="photo_sources"):
+            show_photo_sources()
