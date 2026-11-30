@@ -14,8 +14,9 @@ from src.similarity import get_theme_similarity
 from src.weather import get_monthly_suitability
 
 
-THEME_WEIGHT = 0.6
-DISTANCE_WEIGHT = 0.4
+# KNIME 설문 중요도 평균을 합계 1로 정규화한 값
+THEME_WEIGHT = 0.48571428571428565
+DISTANCE_WEIGHT = 0.5142857142857143
 
 
 def _number(value, label):
@@ -33,7 +34,7 @@ def _coordinates(lat, lon):
 
 def recommend_attractions(
     attraction_id=None, top_n=5, *, user_lat=None, user_lon=None,
-    location_mode="itinerary", max_distance_km=None,
+    location_mode="itinerary", max_distance_km=10.0,
     indoor_preference=None, weather=None, month=None, include_normal=False,
 ):
     """적합 후보를 우선 추천하고, 선택 시 부족한 자리를 보통 후보로 채운다.
@@ -215,7 +216,7 @@ if __name__ == "__main__":
     parser.add_argument("--location-mode", choices=["current", "itinerary", "both"], default="itinerary")
     parser.add_argument("--user-lat", type=float)
     parser.add_argument("--user-lon", type=float)
-    parser.add_argument("--max-distance-km", type=float)
+    parser.add_argument("--max-distance-km", type=float, default=10.0)
     parser.add_argument("--indoor-preference", choices=["실내", "실외"])
     parser.add_argument("--month", help="월별 초안 검증용 YYYY-MM")
     parser.add_argument("--include-normal", action="store_true", help="적합 후보가 부족하면 보통 후보로 보충")
