@@ -3,7 +3,7 @@ import unittest
 import pandas as pd
 
 from src.attractions import DATA_PATH, load_attractions, ATTRACTION_ALIASES
-from src.recommend import recommend_attractions
+from src.recommend import recommend_attractions, THEME_WEIGHT, DISTANCE_WEIGHT
 from src.weather import classify_monthly_weather, get_monthly_suitability
 
 
@@ -56,7 +56,7 @@ class RecommendationTests(unittest.TestCase):
             rows["실내구분"], rows["평균기온(°C)"], rows["월합강수량(00~24h만)(mm)"])]
         self.assertEqual(actual, rows["날씨적합도"].tolist())
         for month in rows["일시"].unique():
-            result = recommend_attractions("T039", top_n=1000, month=month)
+            result = recommend_attractions("T039", top_n=1000, month=month, max_distance_km=None)
             scores = get_monthly_suitability(month)
             self.assertEqual(set(result["관광지ID"]), set(scores[scores == "적합"].index) - {"T039"} - set(ATTRACTION_ALIASES))
 
@@ -69,7 +69,7 @@ class RecommendationTests(unittest.TestCase):
     def test_score_and_cached_data_unchanged(self):
         before = load_attractions().copy(deep=True)
         result = recommend_attractions("T039", top_n=1000)
-        expected = .6 * result["테마유사도"] + .4 / (1 + result["거리_km"] / 10)
+        expected = THEME_WEIGHT * result["테마유사도"] + DISTANCE_WEIGHT / (1 + result["거리_km"] / 10)
         pd.testing.assert_series_equal(result["추천점수"], expected, check_names=False)
         self.assertTrue(result["추천점수"].is_monotonic_decreasing)
         pd.testing.assert_frame_equal(before, load_attractions())
