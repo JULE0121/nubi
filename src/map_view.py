@@ -12,11 +12,12 @@ def _text(value):
     return escape(str(value)).replace('`', '&#96;').replace('$', '&#36;')
 
 
-def build_recommendation_map(attraction_id, candidates, user_location=None):
-    """기준 장소는 빨간색, 후보는 파란 번호로 표시한다. 누락된 좌표는 따로 알린다."""
+def build_recommendation_map(attraction_id, candidates, user_location=None, connect_order=False):
+    """기준 장소는 빨간색, 후보는 녹색 번호로 표시한다. 누락된 좌표는 따로 알린다."""
     places = load_attractions().set_index('관광지ID')
     result = folium.Map(location=[37.8, 128.2], zoom_start=8, tiles='OpenStreetMap')
     points, skipped = [], []
+    visit_points = []
 
     def add_place(place_id, label, judgement='', reasons=(), rank=None):
         if place_id not in places.index:
@@ -36,9 +37,11 @@ def build_recommendation_map(attraction_id, candidates, user_location=None):
         if rank is None:
             icon = folium.Icon(color='red', icon='info-sign')
         else:
-            icon = folium.DivIcon(html=f'<div style="background:#2563eb;color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;text-align:center;line-height:26px;font-weight:bold">{rank}</div>', icon_size=(30,30), icon_anchor=(15,15))
+            icon = folium.DivIcon(html=f'<div style="background:#194C3B;color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;text-align:center;line-height:26px;font-weight:bold">{rank}</div>', icon_size=(30,30), icon_anchor=(15,15))
         folium.Marker([lat, lon], tooltip=_text(title), popup=popup, icon=icon).add_to(result)
         points.append([lat,lon])
+        if rank is not None:
+            visit_points.append([lat, lon])
 
     if attraction_id is not None:
         add_place(attraction_id, '기존 관광지')
@@ -49,6 +52,9 @@ def build_recommendation_map(attraction_id, candidates, user_location=None):
         reasons = candidate.get('suitability', {}).get('이유', candidate.get('날씨이유', []))
         add_place(candidate['관광지ID'], label, candidate.get('날씨적합도', '날씨 미반영'),
                   reasons, rank)
+    if connect_order and len(visit_points) > 1:
+        folium.PolyLine(visit_points, color='#194C3B', dash_array='6,8',
+                        tooltip='방문 순서 · 실제 도로 경로 아님').add_to(result)
     if user_location is not None:
         lat, lon = user_location
         if isfinite(lat) and isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180:
@@ -59,13 +65,13 @@ def build_recommendation_map(attraction_id, candidates, user_location=None):
     return result, skipped
 
 
-def show_recommendation_map(attraction_id, candidates, key, user_location=None):
+def show_recommendation_map(attraction_id, candidates, key, user_location=None, height=280, connect_order=False):
     """지도 조작으로 Streamlit이 재실행되지 않도록 반환 이벤트를 비운다."""
     import streamlit as st
     from streamlit_folium import st_folium
 
-    map_object, skipped = build_recommendation_map(attraction_id, candidates, user_location)
-    st_folium(map_object, key=key, height=430, use_container_width=True, returned_objects=[])
-    st.caption('빨강: 기존 관광지 · 파란 번호: 추천 순위 또는 일정 방문 순서 · 초록: 입력한 위치. 지도는 위치 비교용이며 도로 경로·이동시간은 제공하지 않습니다.')
+    map_object, skipped = build_recommendation_map(attraction_id, candidates, user_location, connect_order)
+    st_folium(map_object, key=key, height=height, use_container_width=True, returned_objects=[])
+    st.caption('빨강: 기존 관광지 · 녹색 번호: 추천 순위 또는 일정 방문 순서 · 초록: 입력한 위치. 지도는 위치 비교용이며 도로 경로·이동시간은 제공하지 않습니다.')
     if skipped:
         st.warning('좌표를 확인할 수 없어 지도에서 제외한 장소: ' + ', '.join(skipped))
