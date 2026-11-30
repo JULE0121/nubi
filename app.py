@@ -3,25 +3,25 @@ from pathlib import Path
 import base64
 from copy import deepcopy
 from uuid import uuid4
-from src.itinerary import ensure_schedule_ids, apply_itinerary_change, save_itinerary_draft
-from datetime import date, time, datetime
+from src.itinerary import ensure_schedule_ids, apply_itinerary_change, save_itinerary_draft, propose_itinerary_change
+from datetime import date, time, datetime, timedelta
 
 import pandas as pd
 
 import streamlit as st
 
-from src.chatbot import create_chat_session, send_message, ToolCallLimitError
+from src.chatbot import create_chat_session, send_message, ToolCallLimitError, CHAT_MODEL
 from src.map_view import show_recommendation_map
 from src.weather_api import get_attraction_weather, KST
 from src.weather import judge_hourly
 from src.agent_tools import recommend_weather_places
 from src.attractions import DATA_PATH, load_attractions
-from src.recommend import THEME_WEIGHT, DISTANCE_WEIGHT, recommend_attractions
+from src.recommend import THEME_WEIGHT, DISTANCE_WEIGHT, recommend_attractions, recommend_trip_candidates
 
 # 1. 페이지 설정
 st.set_page_config(
     page_title="NUBI | 나에게 맞는 여행",
-    page_icon="🌿",
+    page_icon=":material/travel_explore:",
     layout="wide",
 )
 
@@ -30,271 +30,94 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
-
-html, body, .stApp, button, input, textarea {
-    font-family: 'Pretendard', sans-serif;
-}
-    :root {
-        --green: #194c3b;
-        --cream: #f8f6f2;
-        --line: #deded5;
-        --secondary: #789680;
-        --card: #fffdf9;
-        --accent: #c5a572;
-    }
-
-    .stApp {
-        background: var(--cream);
-        color: #17251e;
-    }
-
-    .block-container {
-        max-width: 1440px;
-        padding-top: 4rem;
-        padding-bottom: 3rem;
-    }
-
-    h1, h2, h3 {
-        color: #173d30;
-    }
-
-    .brand {
-    color: var(--green);
-    font-family: 'Pretendard', sans-serif;
-    font-size: 3rem;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.05em;
-    }
-
-    .brand-caption {
-        margin-top: 8px;
-        color: #73796f;
-        font-size: 0.85rem;
-        letter-spacing: 0.08em;
-    }
-
-    .hero {
-    margin: 36px 0 24px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    }
-
-    .hero-label {
-        color: var(--secondary);
-        font-size: 0.95rem;
-        letter-spacing: 0.3em;
-        font-weight: 500;
-    }
-
-    .hero-title {
-        margin: 12px 0;
-        color: var(--green);
-        font-size: 2.8rem;
-        font-weight: 700;
-        letter-spacing: -0.04em;
-    }
-
-    .hero-description {
-        color: #59665c;
-        font-size: 1.05rem;
-        line-height: 1.7;
-    }
-
-    .hero-steps {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 14px;
-        margin-top: 30px;
-    }
-
-    .hero-step {
-        padding: 22px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--card);
-    }
-
-    .step-number {
-        color: var(--secondary);
-        font-size: 1rem;
-        font-weight: 500;
-        margin-bottom: 16px;
-    }
-
-    .step-title {
-        color: var(--green);
-        font-size: 1.2rem;
-        font-weight: 600;
-        margin-bottom: 12px;
-    }
-
-    .step-description {
-        color: #59665c;
-        font-size: 1rem;
-        line-height: 1.6;
-    }
-
-    .hero-steps {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 14px;
-        margin-top: 30px;
-    }
-
-    .hero-step {
-        padding: 22px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--card);
-    }
-
-    .step-number {
-        color: var(--secondary);
-        font-size: 1rem;
-        font-weight: 500;
-    }
-
-    .step-icon {
-        color: var(--green);
-        margin: 16px 0;
-    }
-
-    .step-icon svg {
-        width: 32px;
-        height: 32px;
-    }
-
-    .step-title {
-        color: var(--green);
-        font-size: 1.2rem;
-        font-weight: 600;
-        margin-bottom: 12px;
-    }
-
-    .step-description {
-        color: #59665c;
-        font-size: 1rem;
-        line-height: 1.6;
-    }
-
-    .region-heading {
-        margin-bottom: 8px;
-        color: #244b38;
-        font-size: 1.5rem;
-        font-weight: bold;
-    }
-
-    .section-label {
-        border-left: 4px solid #245741;
-        padding-left: 12px;
-        margin: 26px 0 16px;
-        font-size: 1.3rem;
-        font-weight: bold;
-    }
-
-    .place-card {
-        border: 1px solid #deded5;
-        border-radius: 18px;
-        overflow: hidden;
-        background: #fffdf9;
-        transition: transform 180ms ease, box-shadow 180ms ease;
-    }
-
-    .place-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 10px 24px rgba(25, 76, 59, 0.09);
-    }
-
-    .place-art {
-        height: 115px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 3rem;
-        background: linear-gradient(135deg, #e9eee0, #c5d9cb);
-    }
-
-    .place-info {
-        padding: 16px;
-        min-height: 115px;
-    }
-
-    .place-title {
-        font-weight: bold;
-        font-size: 1.05rem;
-        margin-bottom: 8px;
-    }
-
-    .place-detail {
-        color: #6b756d;
-        font-size: 0.86rem;
-    }
-
-    .ai-title {
-        color: #194c3b;
-        font-size: 1.65rem;
-        font-weight: bold;
-        margin-bottom: 8px;
-    }
-
-    .ai-note {
-        color: #727a72;
-        font-size: 0.9rem;
-        margin-bottom: 20px;
-    }
-
-    .ai-message {
-        padding: 18px;
-        border-radius: 18px;
-        background: #edf0e7;
-        color: #304638;
-        line-height: 1.7;
-        margin-bottom: 20px;
-    }
-
-    .stButton > button {
-        border-radius: 12px;
-        border: 1px solid #cbd7cd;
-        transition: background 180ms ease;
-    }
-
-    .stButton > button:hover {
-        border-color: #194c3b;
-        color: #194c3b;
-        background: #edf2e9;
-    }
-    .st-key-navigation button {
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-        color: var(--secondary) !important;
-        font-size: 16px;
-        padding: 8px 12px;
-    }
-
-    .st-key-navigation button[aria-pressed="true"] {
-        color: var(--green) !important;
-        font-weight: 700;
-    }
-
-    .st-key-navigation button:hover {
-        color: var(--green) !important;
-    }
-    .place-photo {
-    width: 100%;
-    height: 170px;
-    object-fit: cover;
-    display: block;
-    }
-
-    .place-credit {
-        font-size: 10px;
-        color: #888;
-        margin-top: 8px;
-    }
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css');
+html,body,.stApp,button,input,textarea {font-family:Pretendard,sans-serif;color:#17251E;}
+.stApp {background:#F8F6F2;}
+.block-container {max-width:1200px;padding:36px 32px 48px;}
+header[data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu,footer {display:none;}
+h1,h2,h3,h4,.stMarkdown h1,.stMarkdown h2,.stMarkdown h3 {color:#194C3B!important;}
+h1,h2 {font-size:36px!important;} h3 {font-size:24px!important;}
+p,li,label,[data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] li {font-size:16px;} [data-testid="stCaptionContainer"] p {font-size:14px;color:#59665C;}
+[data-testid="stWidgetLabel"] p {color:#59665C!important;}
+.brand {font-size:48px;font-weight:800;letter-spacing:-2px;color:#194C3B;}
+.st-key-navigation {margin-left:auto;}
+.st-key-navigation [role="radiogroup"] {justify-content:flex-end;}
+.st-key-navigation button {background:transparent!important;border:0!important;border-radius:0!important;color:#789680!important;}
+.st-key-navigation button[aria-checked="true"] {color:#194C3B!important;border-bottom:2px solid #194C3B!important;font-weight:700;}
+hr {border-color:#DEDED5;margin:24px 0 30px;}
+[data-testid="stVerticalBlock"] {gap:16px;}
+[class*="st-key-place_"], [class*="st-key-home_region_"],.st-key-ai_trip,.st-key-add_card,.st-key-settings_card,.st-key-ai_panel,[class*="st-key-stop_"] {border:1px solid #DEDED5!important;border-radius:16px!important;background:#FFFDF9;padding:20px;}
+button[kind="secondary"],button[kind="primary"], [data-testid="stFormSubmitButton"] button {min-height:46px;border-radius:12px;border:1px solid #CDD8CE;font-size:16px;}
+button[kind="secondary"] {background:#FFFDF9;color:#194C3B;}
+button[kind="secondary"]:hover {background:#EDF1E9;border-color:#789680;}
+button[kind="primary"] {background:#194C3B;color:white;border-color:#194C3B;}
+[data-baseweb="select"]>div,[data-baseweb="input"],[data-baseweb="textarea"] {background:#FFFDF9!important;border-color:#CDD8CE!important;border-radius:12px!important;min-height:48px;color:#194C3B!important;}
+[data-baseweb="select"] span,input,textarea {color:#194C3B!important;-webkit-text-fill-color:#194C3B;}
+.hero {margin:12px 0 28px;}
+.hero-label,.page-kicker {font-size:14px;letter-spacing:4px;color:#789680;margin:12px 0 20px;}
+.hero-title {font-size:36px;font-weight:700;color:#194C3B;margin:0 0 20px;}
+.hero-description,.step-description {font-size:16px;line-height:1.7;color:#59665C;}
+.hero-steps {display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px;}
+.hero-step {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:24px;min-height:180px;}
+.step-number {font-size:14px;color:#789680;} .step-title {font-size:24px;font-weight:650;color:#194C3B;margin:20px 0;}
+.st-key-region_picker {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:16px;margin-bottom:16px;gap:8px;}
+.st-key-region_picker [data-testid="stVerticalBlock"],.st-key-region_picker [data-testid="stHorizontalBlock"] {gap:8px;}
+.st-key-region_picker button[kind] {min-height:38px;height:38px;padding:4px 8px;border-radius:8px;width:100%;}
+.st-key-region_picker button [data-testid="stMarkdownContainer"] p {font-size:14px;}
+.st-key-region_picker [data-baseweb="input"] {min-height:40px;height:40px;}
+.st-key-region_picker input {min-height:0;height:38px;padding-top:6px;padding-bottom:6px;}
+.st-key-region_picker hr {margin:6px 0;}
+.st-key-similar_results .place-photo,.st-key-similar_results .place-art {height:110px;}
+.st-key-similar_results [data-testid="stVerticalBlock"] {gap:8px;}
+.st-key-similar_results .destination-body {padding:8px 0 0;}
+.st-key-similar_results .photo-source {margin-top:4px;}
+.st-key-similar_results hr {margin:6px 0;}
+.place-photo {width:100%;height:190px;object-fit:cover;border-radius:12px;display:block;}
+.place-art {height:190px;background:#E1E8DD;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#59665C;}
+.destination-body {padding:14px 0 4px;}
+.place-title {font-size:18px;font-weight:700;color:#194C3B;line-height:1.4;margin-bottom:8px;}
+.place-tags {display:flex;gap:6px;flex-wrap:wrap;min-height:28px;}
+.place-tag {font-size:14px;color:#59665C;background:#EDF1E9;border-radius:6px;padding:4px 8px;}
+.photo-source {font-size:14px;color:#59665C;line-height:1.5;margin-top:8px;min-height:21px;}
+.photo-source a {color:#59665C;} .photo-source summary {cursor:pointer;}
+.st-key-home_ai {background:#194C3B;border-radius:16px;padding:28px;margin-top:28px;}
+.st-key-home_ai h3,.st-key-home_ai p {color:white!important;}
+.st-key-explore_ai {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:24px;margin-top:28px;}
+.trip-summary {display:grid;grid-template-columns:repeat(3,1fr);background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:24px;margin:12px 0 28px;}
+.trip-summary>div {padding:0 20px;border-right:1px solid #DEDED5;} .trip-summary>div:last-child {border:0;}
+.trip-summary small {display:block;color:#789680;font-size:14px;margin-bottom:12px;}
+.trip-summary strong {font-size:24px;color:#194C3B;line-height:1.5;}
+.day-label {display:flex;align-items:center;justify-content:space-between;background:#194C3B;color:white;padding:14px 18px;border-radius:12px;font-size:18px;font-weight:650;}
+.day-label small {display:block;font-size:14px;font-weight:400;margin:0;}
+.timeline-time {color:#789680;font-size:14px;}
+.st-key-trip_timeline [class*="st-key-stop_"] {margin-left:20px;border-left:2px solid #CDD8CE;padding-left:18px;position:relative;}
+.st-key-trip_timeline [class*="st-key-stop_"]::before {content:"";position:absolute;left:-6px;top:24px;width:10px;height:10px;border-radius:50%;background:#194C3B;}
+.st-key-ai_panel {background:#FFFDF9;border-radius:16px;}
+.st-key-chat_messages {overflow-x:hidden;border:0!important;}
+[data-testid="stChatMessage"] {width:fit-content;max-width:88%;padding:16px;border-radius:16px;background:#EEEEEC;color:#26332B;gap:0;}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {margin-left:auto;max-width:80%;background:#DFE9DB;color:#194C3B;}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"]::before {content:"NUBI AI";display:block;font-size:14px;font-weight:700;margin-bottom:8px;}
+[data-testid="stChatMessageAvatarUser"],[data-testid="stChatMessageAvatarAssistant"] {display:none;}
+[data-testid="stChatMessageContent"] {min-width:0;overflow-wrap:anywhere;}
+[data-testid="stChatMessageContent"] p,[data-testid="stChatMessageContent"] li {line-height:1.7;color:inherit;}
+[data-testid="stChatMessageContent"] table,[data-testid="stChatMessageContent"] pre {max-width:100%;overflow-x:auto;display:block;}
+.st-key-chat_composer {border-top:1px solid #DEDED5;padding-top:16px;}
+[data-testid="stChatInput"] {background:#FFFDF9;border:1px solid #CDD8CE;border-radius:12px;}
+[data-testid="stChatInput"] textarea {background:#FFFDF9;}
+.mini-day {padding:12px;background:#EDF1E9;color:#194C3B;font-weight:700;border-radius:10px;}
+.mini-stop {border-left:2px solid #CDD8CE;padding:8px 12px;color:#194C3B;line-height:1.6;}
+.mini-stop small {color:#789680;display:block;}
+[class*="st-key-stop_"] {padding:14px!important;}
+.st-key-recommend_panel {background:#FFFDF9;border:1px solid #DEDED5;border-radius:16px;padding:18px;}
+.st-key-recommend_purpose button {border-radius:8px;min-height:38px;background:#FFFDF9;color:#194C3B;}
+.st-key-recommend_purpose button[aria-checked="true"] {background:#194C3B!important;color:white!important;}
+.st-key-recommend_panel button[kind] {min-height:38px;border-radius:8px;}
+.st-key-recommend_panel [data-baseweb="input"],.st-key-recommend_panel [data-baseweb="select"]>div {min-height:40px;}
+.st-key-recommend_panel [data-testid="stVerticalBlock"] {gap:10px;}
+.st-key-chat_messages .place-photo,.st-key-chat_messages .place-art {height:110px;}
+.st-key-chat_messages .place-title {font-size:16px;}
+.st-key-chat_messages .place-tag {font-size:13px;padding:3px;}
+.st-key-chat_messages .destination-body {padding:8px 0 0;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -312,6 +135,70 @@ def get_local_image(image_path):
     mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
     encoded = base64.b64encode(path.read_bytes()).decode("ascii")
     return f"data:{mime};base64,{encoded}"
+
+
+@st.cache_data
+def get_image_sources():
+    path = Path(__file__).resolve().parent / "assets/images/image_sources.csv"
+    if not path.is_file():
+        return {}
+    return pd.read_csv(path, dtype=str, keep_default_na=False).set_index("관광지ID").to_dict("index")
+
+
+def show_place(place, compact=False, region_title=None):
+    place_id = str(place["관광지ID"])
+    name = escape(str(place["관광지명"]))
+    image_dir = Path(__file__).resolve().parent / "assets/images"
+    path = next((image_dir / f"{place_id}{ext}" for ext in (".jpg", ".png")
+                 if (image_dir / f"{place_id}{ext}").is_file()), None)
+    photo = (f'<img class="place-photo" src="{get_local_image(str(path))}" alt="{name}">'
+             if path else '<div class="place-art">사진 준비 중</div>')
+    source = get_image_sources().get(place_id, {})
+    credit = '<div class="photo-source">사진 미등록</div>'
+    if source.get("저작자"):
+        credit = ('<details class="photo-source"><summary>사진 출처 · 이용 조건</summary>'
+                  f'<a href="{escape(source.get("출처URL", ""), quote=True)}" target="_blank" rel="noopener noreferrer">'
+                  f'{escape(source["저작자"])}</a><br>'
+                  f'<a href="{escape(source.get("이용조건URL", ""), quote=True)}" target="_blank" rel="noopener noreferrer">'
+                  f'{escape(source.get("이용조건", ""))}</a></details>')
+    if compact:
+        photo, credit = '', ''
+    st.html(photo + '<div class="destination-body">'
+            f'<div class="place-title">{escape(region_title) if region_title else name}</div><div class="place-tags">'
+            f'<span class="place-tag">{escape(str(place.get("테마명", "")))}</span>'
+            f'<span class="place-tag">{escape(str(place.get("실내구분", "")))}</span>'
+            '</div></div>' + credit)
+
+
+# 위젯과 별도 키에 저장하여 페이지를 이동해도 선택을 유지한다.
+if "travel_start" not in st.session_state:
+    st.session_state.travel_start = datetime.now(KST).date()
+    st.session_state.travel_end = st.session_state.travel_start
+if "explore_theme" not in st.session_state:
+    st.session_state.explore_theme = "전체"
+
+
+def save_travel_dates():
+    st.session_state.travel_start = st.session_state.travel_start_input
+    st.session_state.travel_end = max(st.session_state.travel_start, st.session_state.travel_end_input)
+    st.session_state.travel_end_input = st.session_state.travel_end
+    st.session_state.pop("similar_places", None)
+
+
+def change_theme(theme):
+    st.session_state.explore_theme = theme
+    st.session_state.visible_places = 6
+
+
+def add_schedule(place_id, visit_date, visit_time):
+    st.session_state.itinerary.append({
+        "일정ID": uuid4().hex, "날짜": visit_date.isoformat(),
+        "시간": visit_time.strftime("%H:%M"),
+        "관광지ID": place_id, "관광지명": names[place_id],
+    })
+    st.session_state.editor_version += 1
+    clear_result()
+    st.session_state.pop("similar_places", None)
 
 
 attractions = get_attractions()
@@ -374,42 +261,200 @@ if "design_recommendation_source" not in st.session_state:
 if "visible_places" not in st.session_state:
     st.session_state.visible_places = 6
 
-theme_icons = {
-    "자연/힐링": "🌿",
-    "캠핑/스포츠": "🏕️",
-    "종교/역사/전통": "🏛️",
-    "문화/예술": "🎨",
-    "체험/학습/산업": "🔎",
-    "쇼핑/놀이": "🛍️",
-}
 
 
-if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 6:
+
+model_changed = st.session_state.get("chat_model") != CHAT_MODEL
+if "chat_session" not in st.session_state or st.session_state.get("chat_tools_version") != 6 or model_changed:
     old_chat = st.session_state.get("chat_session")
+    # 모델을 바꾸면 이전 모델의 도구 호출 이력을 새 모델에 전달하지 않는다.
     st.session_state.chat_session = create_chat_session(
-        history=old_chat.get_history() if old_chat else None
+        history=old_chat.get_history() if old_chat and not model_changed else None
     )
     st.session_state.chat_tools_version = 6
+    st.session_state.chat_model = CHAT_MODEL
+    if old_chat and model_changed:
+        st.session_state.chat_messages = []
+        st.info("모델 변경으로 새 대화를 시작합니다. 저장된 여행 일정은 유지됩니다.")
 
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
 
 
-def show_chat_trip_map(items, key):
+def show_chat_trip_map(items, key, height=240):
     dates = sorted({item['날짜'] for item in items})
     day = st.selectbox('지도에서 볼 날짜', dates, key=f'{key}_date')
     day_items = sorted([item for item in items if item['날짜'] == day],
                        key=lambda item: item['시간'])
     place_ids = '_'.join(item['관광지ID'] for item in day_items)
-    show_recommendation_map(None, day_items, key=f'{key}_{day}_{place_ids}')
+    show_recommendation_map(None, day_items, key=f'{key}_{day}_{place_ids}', height=height, connect_order=True)
+
+
+def close_trip_dialog():
+    st.session_state.pop('editing_schedule', None)
+    st.session_state.pop('delete_confirm', None)
+
+
+@st.dialog("일정 수정", on_dismiss=close_trip_dialog)
+def edit_trip_item(schedule_id):
+    item = next((row for row in st.session_state.itinerary if row['일정ID'] == schedule_id), None)
+    if item is None:
+        st.info('이미 삭제된 일정입니다.')
+        return
+    st.write(item['관광지명'])
+    left, right = st.columns(2)
+    with left:
+        new_date = st.date_input('방문 날짜', date.fromisoformat(item['날짜']), key=f'edit_date_{schedule_id}')
+    with right:
+        new_time = st.time_input('방문 시간', time.fromisoformat(item['시간']), key=f'edit_time_{schedule_id}')
+    delete, cancel, save = st.columns([1.2, 1, 1])
+    if delete.button('관광지 삭제', key=f'delete_open_{schedule_id}'):
+        st.session_state.delete_confirm = schedule_id
+    if cancel.button('취소', key=f'edit_cancel_{schedule_id}'):
+        close_trip_dialog()
+        st.rerun()
+    if save.button('변경 저장', type='primary', key=f'edit_save_{schedule_id}'):
+        item.update({'날짜': new_date.isoformat(), '시간': new_time.strftime('%H:%M')})
+        st.session_state.editor_version += 1
+        clear_result()
+        close_trip_dialog()
+        st.rerun()
+    if st.session_state.get('delete_confirm') == schedule_id:
+        st.warning('이 관광지를 일정에서 삭제할까요?')
+        yes, no = st.columns(2)
+        if yes.button('삭제 확인', key=f'delete_yes_{schedule_id}'):
+            st.session_state.itinerary = [row for row in st.session_state.itinerary if row['일정ID'] != schedule_id]
+            st.session_state.editor_version += 1
+            clear_result()
+            close_trip_dialog()
+            st.rerun()
+        if no.button('삭제 취소', key=f'delete_no_{schedule_id}'):
+            st.session_state.pop('delete_confirm', None)
+            st.rerun()
+
+
+def show_chat_results(message):
+    result_state = message.get('results', {})
+    message_id = message['id']
+    recommendation = result_state.get('last_recommendation')
+    if recommendation and recommendation['items']:
+        st.markdown('**추천 여행지**')
+        candidates = recommendation['items']
+        for offset in range(0, len(candidates), 4):
+            for column, (rank, candidate) in zip(st.columns(4), enumerate(candidates[offset:offset + 4], offset + 1)):
+                with column, st.container(border=True, key=f'chat_place_{message_id}_{rank}'):
+                    st.caption(f'추천 {rank}')
+                    place = attractions[attractions['관광지ID'] == candidate['관광지ID']]
+                    if not place.empty:
+                        show_place(place.iloc[0])
+                    if '거리_km' in candidate:
+                        st.caption(f"{candidate['거리_km']:.1f}km")
+                    st.caption(candidate.get('날씨적합도', '날씨 미반영'))
+                    reasons = candidate.get('suitability', {}).get('이유', candidate.get('날씨이유', []))
+                    if reasons:
+                        with st.expander('추천 이유'):
+                            st.write(' · '.join(reasons))
+        with st.expander('추천 지도'):
+            args = recommendation['arguments']
+            location = (args['user_lat'], args['user_lon']) if args.get('location_mode') in ('current','both') else None
+            show_recommendation_map(args.get('attraction_id'), candidates, key=f'chat_recommendation_{message_id}', user_location=location, height=240)
+    draft = result_state.get('pending_itinerary')
+    if draft:
+        st.markdown('**새 여행 일정 확인**')
+        result = draft['result']
+        for notice in result['notices']:
+            st.caption(notice)
+        if result['items']:
+            show_chat_trip_map(result['items'], f'chat_draft_{message_id}')
+            display = pd.DataFrame(result['items'])
+            display['과거 적합 비율'] = display['과거적합비율'].map(lambda value: f'{value:.1%}' if pd.notna(value) else '자료 부족 · 미반영')
+            st.dataframe(display[['날짜','시간','관광지명','날씨적합도','과거 적합 비율','사용일수']], hide_index=True)
+        st.caption('과거 비율은 미래 예보 확률이 아닙니다. 방문 시각은 임시이며 영업시간·도로 이동시간은 별도 확인이 필요합니다.')
+        status = message.get('draft_status')
+        active = not status and draft == st.session_state.agent_state.get('pending_itinerary') and draft['snapshot'] == st.session_state.itinerary
+        if status:
+            st.caption(status)
+        elif not active:
+            st.caption('이전 초안 · 현재 일정이나 요청이 달라 저장할 수 없습니다.')
+        else:
+            save, cancel = st.columns(2)
+            if save.button('확인 후 일정 저장', key=f'save_draft_{message_id}', disabled=not result['items']):
+                try:
+                    st.session_state.itinerary = save_itinerary_draft(st.session_state.itinerary, draft)
+                    st.session_state.editor_version += 1
+                    message['draft_status'] = '저장 완료'
+                    clear_result()
+                    st.session_state.chat_session = create_chat_session()
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
+            if cancel.button('초안 취소', key=f'cancel_draft_{message_id}'):
+                message['draft_status'] = '취소됨'
+                st.session_state.agent_state.pop('pending_itinerary', None)
+                st.rerun()
+    proposal = result_state.get('pending_change')
+    if proposal:
+        st.markdown('**일정 변경 제안**')
+        st.write(f"{proposal['before']['날짜']} {proposal['before']['시간']} · {proposal['before']['관광지명']} → {proposal['after']['관광지명']}")
+        preview = [proposal['after'].copy() if row['일정ID'] == proposal['schedule_id'] else row.copy()
+                   for row in proposal['snapshot'] if row['날짜'] == proposal['before']['날짜']]
+        preview.sort(key=lambda row:row['시간'])
+        show_recommendation_map(proposal['before']['관광지ID'], preview, key=f'change_preview_{message_id}', height=240, connect_order=True)
+        for order, row in enumerate(preview, 1):
+            st.caption(f"{order}. {row['시간']} · {row['관광지명']}")
+        status = message.get('change_status')
+        active = not status and proposal == st.session_state.agent_state.get('pending_change') and proposal['snapshot'] == st.session_state.itinerary
+        if status:
+            st.caption(status)
+        elif not active:
+            st.caption('이전 변경안 · 현재 일정이나 요청이 달라 적용할 수 없습니다.')
+        else:
+            apply, cancel = st.columns(2)
+            if apply.button('변경 적용', key=f'confirm_change_{message_id}', type='primary'):
+                try:
+                    st.session_state.itinerary = apply_itinerary_change(st.session_state.itinerary, proposal)
+                    st.session_state.editor_version += 1
+                    message['change_status'] = '적용 완료'
+                    clear_result()
+                    st.session_state.chat_session = create_chat_session()
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
+            if cancel.button('변경 취소', key=f'cancel_change_{message_id}'):
+                message['change_status'] = '취소됨'
+                st.session_state.agent_state.pop('pending_change', None)
+                st.rerun()
 
 
 def show_chatbot():
-    for message in st.session_state.chat_messages:
-        with st.chat_message(message["role"]):
-            st.write(message["content"])
+    title_column, reset_column = st.columns([3, 1.4])
+    with title_column:
+        st.subheader("NUBI와 대화하기")
+    with reset_column:
+        if st.button("새 대화 시작", key="reset_chat"):
+            st.session_state.agent_state = {}
+            st.session_state.chat_session = create_chat_session()
+            st.session_state.chat_messages = []
+            st.rerun()
+    if not st.session_state.get('chat_results_migrated'):
+        previous_answers = [row for row in st.session_state.chat_messages if row['role'] == 'assistant']
+        if previous_answers and 'results' not in previous_answers[-1]:
+            previous_answers[-1]['results'] = deepcopy(st.session_state.agent_state)
+        st.session_state.chat_results_migrated = True
+    messages = st.container(height=520, autoscroll=True, key="chat_messages")
+    with messages:
+        if not st.session_state.chat_messages:
+            with st.chat_message("assistant"):
+                st.write("안녕하세요. 어떤 여행을 계획하고 계신가요?")
+        for message in st.session_state.chat_messages:
+            message.setdefault('id', uuid4().hex)
+            with st.chat_message(message["role"]):
+                st.write(message["content"])
+            if message['role'] == 'assistant':
+                show_chat_results(message)
 
-    user_query = st.chat_input("NUBI에게 여행에 대해 물어보세요")
+    with st.container(key="chat_composer"):
+        user_query = st.chat_input("여행 날짜, 지역, 원하는 여행을 알려주세요")
 
     if user_query:
         st.session_state.chat_messages.append({
@@ -417,7 +462,7 @@ def show_chatbot():
             "content": user_query
         })
 
-        with st.chat_message("user"):
+        with messages, st.chat_message("user"):
             st.write(user_query)
 
         # 요청 전 정상 대화만 보관한다. 실패한 도구 호출은 복원하지 않는다.
@@ -425,124 +470,60 @@ def show_chatbot():
         working_agent_state = deepcopy(st.session_state.agent_state)
         working_agent_state.pop("pending_change", None)
         working_agent_state.pop("pending_itinerary", None)
+        previous_recommendation = working_agent_state.get("last_recommendation")
         try:
-            with st.spinner("NUBI가 답변을 작성하고 있어요..."):
+            with messages, st.spinner("NUBI가 답변을 작성하고 있어요..."):
                 answer = send_message(
                     st.session_state.chat_session,
-                    user_query,
+                    (f"화면에서 선택한 여행 기간: {st.session_state.travel_start.isoformat()} ~ "
+                     f"{st.session_state.travel_end.isoformat()}. 새 일정 생성 시 사용자가 날짜를 말하지 않으면 이 기간을 사용하세요. "
+                     f"사용자가 명시한 날짜가 우선입니다.\n사용자 질문: {user_query}"),
                     st.session_state.itinerary,
                     working_agent_state,
                 )
             st.session_state.agent_state = working_agent_state
 
-            st.session_state.chat_messages.append({
-                "role": "assistant",
-                "content": answer
-            })
-
-            with st.chat_message("assistant"):
-                st.write(answer)
+            # 답변별 결과를 복사해 다음 추천이 과거 카드를 덮어쓰지 않게 한다.
+            attached = {key: deepcopy(working_agent_state[key])
+                        for key in ('pending_itinerary', 'pending_change') if key in working_agent_state}
+            latest = working_agent_state.get('last_recommendation')
+            if latest and latest is not previous_recommendation:
+                attached['last_recommendation'] = deepcopy(latest)
+            message = {'id': uuid4().hex, 'role': 'assistant', 'content': answer, 'results': attached}
+            st.session_state.chat_messages.append(message)
+            with messages:
+                with st.chat_message('assistant'):
+                    st.write(answer)
+                show_chat_results(message)
 
         except Exception as error:
             st.session_state.chat_session = create_chat_session(history=previous_history)
             # 실패한 질문만 제거하고 이전 답변과 여행 일정은 유지한다.
             st.session_state.chat_messages.pop()
-            error_code = getattr(error, "code", None)
-            if isinstance(error, ToolCallLimitError):
-                st.warning(str(error))
-            elif error_code == 429:
-                st.warning("Gemini 이용 한도를 초과했습니다(429). 잠시 후 재시도하거나 Google AI Studio에서 일일·분당 사용 한도를 확인해 주세요. 이전 대화와 일정은 유지했습니다.")
-                st.info("[Google AI Studio 사용량 확인](https://ai.dev/rate-limit) · ‘내 여행’의 날씨 조회와 추천 버튼은 Gemini 없이 사용할 수 있습니다.")
-            elif error_code in (401, 403):
-                st.error(f"Gemini 인증 또는 접근 권한 오류({error_code})입니다. API 키와 프로젝트 권한을 확인해 주세요.")
-            elif error_code == 404:
-                st.error("설정한 Gemini 모델을 찾을 수 없거나 사용할 수 없습니다(404).")
-            elif error_code == 400:
-                st.error("Gemini 요청 형식 또는 도구 설정 오류(400)입니다. 요청 설정을 확인해야 합니다.")
-            elif error_code in (503, 504):
-                st.warning("Gemini 응답이 지연되고 있어요. 이전 대화와 일정은 유지했습니다. 잠시 후 질문을 다시 보내 주세요.")
-                st.info("날씨만 바로 확인하려면 ‘내 여행’에서 일정을 선택하고 ‘선택한 일정 날씨 조회’를 눌러 주세요.")
-            else:
-                st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__}, 코드: {error_code or '없음'})")
-
-    recommendation = st.session_state.agent_state.get('last_recommendation')
-    if recommendation and recommendation['snapshot'] == st.session_state.itinerary:
-        candidates = recommendation['items']
-        if candidates:
-            st.subheader('챗봇 추천 지도')
-            arguments = recommendation['arguments']
-            user_location = None
-            if arguments.get('location_mode') in ('current', 'both'):
-                user_location = (arguments['user_lat'], arguments['user_lon'])
-            place_ids = '_'.join(item['관광지ID'] for item in candidates)
-            show_recommendation_map(
-                arguments.get('attraction_id'), candidates,
-                key=f'chat_recommendation_{place_ids}', user_location=user_location,
-            )
-
-    draft = st.session_state.agent_state.get("pending_itinerary")
-    if draft:
-        result = draft['result']
-        st.subheader("새 여행 일정 확인")
-        st.caption("저장하면 기존 일정에 추가됩니다. 방문 시각은 임시이며 영업시간과 도로 이동시간은 확인이 필요합니다.")
-        for notice in result['notices']:
-            st.warning(notice)
-        if result['items']:
-            show_chat_trip_map(result['items'], 'chat_draft_map')
-            display = pd.DataFrame(result['items'])
-            display['과거 적합 비율'] = display['과거적합비율'].map(
-                lambda value: f"{value:.1%}" if pd.notna(value) else "자료 부족 · 미반영"
-            )
-            st.dataframe(display[['날짜', '시간', '관광지명', '날씨적합도', '과거 적합 비율', '사용일수']], hide_index=True)
-            st.caption("과거 비율은 미래 날씨 확률이 아닙니다. 판단보류·예보 범위 밖인 장소는 날씨 확인 전의 임시 후보입니다.")
-            if st.button("확인 후 일정 저장", key="save_generated_itinerary"):
-                try:
-                    updated = save_itinerary_draft(st.session_state.itinerary, draft)
-                    st.session_state.itinerary = updated
-                    st.session_state.editor_version += 1
-                    clear_result()
-                    st.session_state.chat_session = create_chat_session()
-                    st.session_state.chat_messages.append({"role": "assistant", "content": "새 일정을 저장했습니다. 내 여행에서 날짜와 시간을 수정할 수 있습니다."})
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
-        else:
-            st.info("저장할 후보가 없습니다. 지역이나 날짜를 변경해 주세요.")
-        if st.button("초안 취소", key="cancel_generated_itinerary"):
-            st.session_state.agent_state.pop('pending_itinerary', None)
-            st.rerun()
-
-    proposal = st.session_state.agent_state.get("pending_change")
-    if proposal:
-        st.subheader("일정 변경 확인")
-        st.write(f"{proposal['before']['날짜']} {proposal['before']['시간']}")
-        st.write(f"변경 전: {proposal['before']['관광지명']}")
-        st.write(f"변경 후: {proposal['after']['관광지명']}")
-        st.caption("날짜와 시간은 유지됩니다. 적용 버튼을 눌러야 저장됩니다.")
-        if st.button("변경 적용", key="confirm_agent_change"):
-            try:
-                st.session_state.itinerary = apply_itinerary_change(st.session_state.itinerary, proposal)
-                st.session_state.editor_version += 1
-                clear_result()
-                st.session_state.chat_session = create_chat_session()
-                st.session_state.chat_messages.append({"role": "assistant", "content": "일정 변경을 적용했습니다. 내 여행에서 확인할 수 있습니다. AI 대화 문맥은 새로 시작합니다."})
-                st.rerun()
-            except ValueError as error:
-                st.error(str(error))
-                st.session_state.agent_state.pop("pending_change", None)
-        if st.button("변경 취소", key="cancel_agent_change"):
-            st.session_state.agent_state.pop("pending_change", None)
-            st.rerun()
-
-    if not draft and not recommendation and st.session_state.itinerary:
-        st.subheader('저장된 여행 지도')
-        show_chat_trip_map(st.session_state.itinerary, 'chat_saved_map')
-
-    if st.button("새 대화 시작", key="reset_chat"):
-        st.session_state.agent_state = {}
-        st.session_state.chat_session = create_chat_session()
-        st.session_state.chat_messages = []
-        st.rerun()
+            with messages:
+                error_code = getattr(error, "code", None)
+                if isinstance(error, ToolCallLimitError):
+                    st.warning(str(error))
+                elif error_code == 429:
+                    st.warning("Gemini 이용 한도를 초과했습니다(429). 잠시 후 재시도하거나 Google AI Studio에서 일일·분당 사용 한도를 확인해 주세요. 이전 대화와 일정은 유지했습니다.")
+                    st.info("[Google AI Studio 사용량 확인](https://ai.dev/rate-limit) · ‘내 여행’의 날씨 조회와 추천 버튼은 Gemini 없이 사용할 수 있습니다.")
+                elif error_code in (401, 403):
+                    st.error(f"Gemini 인증 또는 접근 권한 오류({error_code})입니다. API 키와 프로젝트 권한을 확인해 주세요.")
+                elif error_code == 404:
+                    st.error("설정한 Gemini 모델을 찾을 수 없거나 사용할 수 없습니다(404).")
+                elif error_code == 400:
+                    st.error("Gemini 요청 형식 또는 도구 설정 오류(400)입니다.")
+                    detail = str(getattr(error, "message", "") or "상세 오류 메시지가 없습니다.")
+                    api_key = st.secrets.get("GEMINI_API_KEY", "")
+                    if api_key:
+                        detail = detail.replace(api_key, "[API 키 숨김]")
+                    with st.expander("오류 상세 보기", expanded=True):
+                        st.text(detail)
+                elif error_code in (503, 504):
+                    st.warning("Gemini 응답이 지연되고 있어요. 이전 대화와 일정은 유지했습니다. 잠시 후 질문을 다시 보내 주세요.")
+                    st.info("날씨만 바로 확인하려면 ‘내 여행’에서 일정을 선택하고 ‘선택한 일정 날씨 조회’를 눌러 주세요.")
+                else:
+                    st.error(f"답변을 받지 못했습니다. 이전 대화와 일정은 유지했습니다. ({type(error).__name__}, 코드: {error_code or '없음'})")
 
 
 def change_region(region):
@@ -566,9 +547,21 @@ def find_alternatives(place_id, place_name):
         st.error(str(error))
 
 
+def go_to_page(page, region=None):
+    if region:
+        change_region(region)
+    st.session_state.navigation = page
+
+
+def select_trip_target(schedule_id):
+    st.session_state.trip_mode = "기존 일정 위치"
+    st.session_state.trip_use_schedule = True
+    st.session_state.trip_target = next(i for i, row in enumerate(st.session_state.itinerary) if row['일정ID'] == schedule_id)
+
+
 # 3. 상단 로고와 메뉴
 logo, space, menu = st.columns(
-    [1, 3, 2],
+    [1, 1, 3],
     vertical_alignment="center"
 )
 
@@ -598,8 +591,7 @@ if page == "홈":
             <div class="hero-label">PLAN YOUR TRIP</div>
             <div class="hero-title">어디로 떠나볼까요?</div>
             <div class="hero-description">
-                여행지를 탐색하고 원하는 관광지를 담아보세요.
-                날씨에 맞는 추천부터 일정 변경까지 NUBI와 함께하세요.
+                날씨와 취향에 맞춰 나만의 여행을 완성하세요.
             </div>
 
             <div class="hero-steps">
@@ -629,430 +621,392 @@ if page == "홈":
             </div>
         </div>
     """)
+    st.subheader("지역 탐색")
+    for column, region_name, description in zip(st.columns(3), ['춘천', '강릉', '속초'], ['호수와 자연', '바다와 여유', '산과 바다']):
+        with column, st.container(border=True, key=f"home_region_{region_name}"):
+            local_places = attractions[attractions['지역'] == region_name]
+            image_dir = Path(__file__).resolve().parent / 'assets/images'
+            for _, place in local_places.iterrows():
+                if any((image_dir / f"{place['관광지ID']}{ext}").is_file() for ext in ('.jpg', '.png')):
+                    show_place(place, region_title=region_name)
+                    break
+            st.button(region_name, key=f'home_{region_name}', on_click=go_to_page,
+                      args=('지역 탐색', region_name), use_container_width=True)
+            st.caption(description)
+    with st.container(key='home_ai'):
+        st.caption('NUBI AI')
+        st.subheader('여행 계획이 고민되나요?')
+        st.button('AI에게 물어보기', key='home_ai_button', on_click=go_to_page, args=('AI',))
+
 # 5. 지역 탐색 화면
 elif page == "지역 탐색":
-    image_dir = Path(__file__).resolve().parent / "assets" / "images"
-    sources_path = image_dir / "image_sources.csv"
-    image_sources = {}
-    if sources_path.is_file():
-        image_sources = pd.read_csv(sources_path, encoding="utf-8-sig", dtype=str, keep_default_na=False).set_index("관광지ID").to_dict("index")
+    st.html('<div class="page-kicker">EXPLORE DESTINATIONS</div>')
+    st.header("새로운 여행지를 발견하세요.")
+    st.write("마음이 향하는 지역을 선택하고 여행을 시작해 보세요.")
+    region = st.session_state.explore_region
+    with st.container(key="region_picker"):
+        st.markdown("**여행 날짜**")
+        st.session_state.travel_start_input = st.session_state.travel_start
+        st.session_state.travel_end_input = st.session_state.travel_end
+        start_column, end_column = st.columns(2)
+        with start_column:
+            st.date_input("여행 시작일", key="travel_start_input", on_change=save_travel_dates)
+        with end_column:
+            st.date_input("여행 종료일", key="travel_end_input", min_value=st.session_state.travel_start,
+                          on_change=save_travel_dates)
+        st.divider()
+        st.markdown("**여행 지역**")
+        for offset in range(0, len(regions), 7):
+            columns = st.columns(7)
+            for column, region_name in zip(columns, regions[offset:offset + 7]):
+                with column:
+                    st.button(region_name, key=f"region_{region_name}",
+                              type="primary" if region_name == region else "secondary",
+                              on_click=change_region, args=(region_name,), use_container_width=True)
+        st.divider()
+        st.markdown("**여행 테마**")
+        themes = ["전체"] + sorted(attractions["테마명"].dropna().unique())
+        theme = st.session_state.explore_theme
+        for offset in range(0, len(themes), 4):
+            for column, theme_name in zip(st.columns(4), themes[offset:offset + 4]):
+                with column:
+                    st.button(theme_name, key=f"theme_{theme_name}",
+                              type="primary" if theme_name == theme else "secondary",
+                              on_click=change_theme, args=(theme_name,), use_container_width=True)
+    places = attractions[attractions["지역"] == region]
+    if theme != "전체":
+        places = places[places["테마명"] == theme]
+    st.subheader(f"{region} 여행지")
+    st.caption(f"{len(places)}곳 · {theme} · {st.session_state.travel_start:%Y.%m.%d} ~ {st.session_state.travel_end:%Y.%m.%d}")
+    if places.empty:
+        st.info("선택한 테마에 해당하는 관광지가 없습니다.")
+    visible = places.head(st.session_state.visible_places)
+    with st.container(key="place_grid"):
+        for offset in range(0, len(visible), 3):
+            columns = st.columns(3, gap="medium")
+            for column, (_, place) in zip(columns, visible.iloc[offset:offset + 3].iterrows()):
+                place_id, place_name = place["관광지ID"], place["관광지명"]
+                with column, st.container(border=True, key=f"place_{place_id}"):
+                    show_place(place)
+                    already_saved = place_id in {row['관광지ID'] for row in st.session_state.itinerary}
+                    if st.button("담기 완료" if already_saved else "내 여행에 담기", key=f"save_{place_id}",
+                                 disabled=already_saved, type="primary", use_container_width=True):
+                        add_schedule(place_id, st.session_state.travel_start, time(10, 0))
+                        st.rerun()
 
-    explore, assistant = st.columns([1.65, 1], gap="large")
 
-    with explore:
-        region = st.session_state.explore_region
-
-        st.markdown(
-            '<div class="region-heading">어디로 떠나볼까요?</div>',
-            unsafe_allow_html=True,
-        )
-        st.caption("현재 관광지 데이터에 있는 지역을 선택할 수 있어요.")
-
-        # 정확한 행정구역 지도 대신 실제 동작하는 지역 버튼부터 구현
-        region_columns = st.columns(4)
-
-        for index, region_name in enumerate(regions):
-            with region_columns[index % 4]:
-                selected = region_name == region
-
-                st.button(
-                    region_name,
-                    key=f"region_{region_name}",
-                    type="primary" if selected else "secondary",
-                    on_click=change_region,
-                    args=(region_name,),
-                )
-
-        st.caption("디자인 초안: 이 지역 선택 영역은 추후 지도 형태로 바꿀 예정입니다.")
-
-        theme = st.selectbox(
-            "관심 있는 여행 테마",
-            ["전체"] + sorted(attractions["테마명"].dropna().unique()),
-        )
-
-        places = attractions[attractions["지역"] == region]
-
-        if theme != "전체":
-            places = places[places["테마명"] == theme]
-
-        st.markdown(
-            f'<div class="section-label">'
-            f'{escape(region)} 추천 여행지</div>',
-            unsafe_allow_html=True,
-        )
-
-        st.caption(
-            f"{len(places)}곳을 살펴볼 수 있어요."
-        )
-
-        if places.empty:
-            st.info("선택한 테마에 해당하는 관광지가 없습니다.")
-
-        card_columns = st.columns(3)
-
-        for index, (_, place) in enumerate(
-            places.head(st.session_state.visible_places).iterrows()
-        ):
-            place_id = place["관광지ID"]
-            place_name = place["관광지명"]
-            place_theme = place["테마명"]
-            icon = theme_icons.get(place_theme, "📍")
-
-            image_path = next(
-                (image_dir / f"{place_id}{suffix}" for suffix in (".jpg", ".png")
-                 if (image_dir / f"{place_id}{suffix}").is_file()),
-                None,
-            )
-
-            if image_path:
-                image_html = (
-                    f'<img class="place-photo" '
-                    f'src="{get_local_image(str(image_path))}" '
-                    f'alt="{escape(str(place_name))}">'
-                )
-                source = image_sources.get(place_id, {})
-                author = escape(str(source.get("저작자", "")))
-                source_url = escape(str(source.get("출처URL", "")), quote=True)
-                license_url = escape(str(source.get("이용조건URL", "")), quote=True)
-                license_name = escape(str(source.get("이용조건", "")), quote=True)
-                credit_html = (
-                    '<div class="place-credit">'
-                    f'사진 출처: <a href="{source_url}" target="_blank" rel="noopener noreferrer">{author}</a>'
-                    f' · <a href="{license_url}" title="{license_name}" target="_blank" rel="noopener noreferrer">이용 조건</a>'
-                    '</div>'
-                ) if author else ""
-            else:
-                image_html = (
-                    f'<div class="place-art">{icon}</div>'
-                )
-                credit_html = ""
-
-            with card_columns[index % 3]:
-                st.markdown(
-                    f"""
-                    <div class="place-card">
-                        {image_html}
-                        <div class="place-info">
-                            <div class="place-title">
-                                {escape(str(place_name))}
-                            </div>
-                            <div class="place-detail">
-                                {escape(str(place_theme))} ·
-                                {escape(str(place["실내구분"]))}
-                            </div>
-                            {credit_html}
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-                if st.button("대체 장소 찾기", key=f"recommend_{place_id}"):
-                    find_alternatives(place_id, place_name)
-
-                if st.button("내 여행에 담기", key=f"save_{place_id}"):
-                    st.session_state.itinerary.append({
-                        "일정ID": uuid4().hex,
-                        "날짜": datetime.now(KST).date().isoformat(),
-                        "시간": "10:00",
-                        "관광지ID": place_id,
-                        "관광지명": place_name,
-                    })
-                    st.session_state.editor_version += 1
-                    clear_result()
-                    st.success("내 여행에 담았습니다. 내 여행에서 날짜와 시간을 수정 해 주세요.")
-
-                st.write("")
-
-        if len(places) > st.session_state.visible_places:
-            if st.button("여행지 더 보기"):
-                st.session_state.visible_places += 6
-                st.rerun()
-
-    # 5. AI와 추천 결과 영역
-    with assistant:
-        with st.container(border=True):
-            st.markdown(
-                '<div class="ai-title">✦ NUBI AI</div>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(
-                '<div class="ai-note">나에게 맞는 여행을 함께 찾아요</div>',
-                unsafe_allow_html=True,
-            )
-            st.markdown(
-                """
-                <div class="ai-message">
-                    마음에 드는 관광지의 ‘대체 장소 찾기’를 눌러보세요.<br>
-                    비슷한 테마와 거리를 고려해 후보를 보여드릴게요.
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            st.caption(
-                "AI 대화에서 저장된 일정과 방문 시간의 예보를 조회할 수 있습니다. "
-                "아래 추천은 기존 Python 알고리즘의 계산 결과입니다."
-            )
-
-            result = st.session_state.design_recommendations
-            source = st.session_state.design_recommendation_source
-
-            if result is not None:
-                st.subheader("대체 관광지")
-                st.write(f"기준 관광지: {source}")
-                st.caption("30km 이내 · 테마와 거리 반영 · 날씨 미반영")
-
-                if result.empty:
-                    st.info("30km 이내에 추천할 후보가 없습니다.")
-                else:
-                    for rank, (_, candidate) in enumerate(
-                        result.iterrows(), start=1
-                    ):
-                        with st.container(border=True):
-                            st.markdown(
-                                f"**{rank}. {candidate['관광지명']}**"
-                            )
-                            st.write(
-                                f"{candidate['테마명']} · "
-                                f"{candidate['실내구분']}"
-                            )
-                            st.caption(
-                                f"거리 {candidate['거리_km']:.2f}km · "
-                                f"추천 점수 {candidate['추천점수']:.2f}"
-                            )
-
-            show_chatbot()
-
-        st.caption("거리와 실내외 정보는 현재 CSV를 기준으로 표시합니다.")
+    if len(places) > st.session_state.visible_places:
+        if st.button("여행지 더 보기", use_container_width=True):
+            st.session_state.visible_places += 6
+            st.rerun()
+    with st.container(key='explore_ai'):
+        st.subheader('다른 여행지도 찾아볼까요?')
+        st.write('취향과 거리를 고려해 여행지를 추천해 드려요.')
+        st.button('AI에게 물어보기', on_click=go_to_page, args=('AI',), type='primary')
 
 
 # 6. 일정 입력, 수정과 대체 관광지 추천
 elif page == "내 여행":
     if "trip_notice" in st.session_state:
         st.success(st.session_state.pop("trip_notice"))
-    # 3. 일정 추가
-    st.header("1. 여행 일정")
-    with st.form("add_schedule"):
-        visit_date = st.date_input("방문 날짜", value=datetime.now(KST).date())
-        visit_time = st.time_input("방문 시간", value=time(10, 0))
-        selected_id = st.selectbox("방문할 관광지", list(labels), format_func=labels.get)
-        add = st.form_submit_button("일정 추가")
-    if add:
-        st.session_state.itinerary.append({
-            "일정ID": uuid4().hex, "날짜": visit_date.isoformat(), "시간": visit_time.strftime("%H:%M"),
-            "관광지ID": selected_id, "관광지명": names[selected_id],
-        })
-        st.session_state.editor_version += 1
-        clear_result()
-        st.success("일정을 추가했습니다.")
-
-
-    # 4. 일정 수정: 이름을 선택하면 ID도 함께 바꿔서 저장
-    if st.session_state.itinerary:
-        rows = [{"날짜": date.fromisoformat(item["날짜"]), "시간": item["시간"],
-                 "관광지": labels[item["관광지ID"]]} for item in st.session_state.itinerary]
-        with st.form("edit_schedule"):
-            edited = st.data_editor(
-                pd.DataFrame(rows), hide_index=True, num_rows="dynamic",
-                key=f"schedule_editor_{st.session_state.editor_version}",
-                column_config={
-                    "날짜": st.column_config.DateColumn("날짜", required=True),
-                    "시간": st.column_config.TextColumn("시간", help="예: 10:00 (24시간 형식)", required=True),
-                    "관광지": st.column_config.SelectboxColumn("관광지", options=list(ids_by_label), required=True),
-                },
-            )
-            save = st.form_submit_button("일정 수정 저장")
-        if save:
-            try:
-                updated = []
-                for _, row in edited.iterrows():
-                    if row.isna().any():
-                        raise ValueError("날짜, 시간, 관광지를 모두 입력해 주세요.")
-                    parsed_time = datetime.strptime(str(row["시간"]).strip(), "%H:%M")
-                    place_id = ids_by_label.get(row["관광지"])
-                    if place_id is None:
-                        raise ValueError("목록에 있는 관광지를 선택해 주세요.")
-                    updated.append({
-                        "일정ID": uuid4().hex, "날짜": pd.Timestamp(row["날짜"]).date().isoformat(),
-                        "시간": parsed_time.strftime("%H:%M"),
-                        "관광지ID": place_id, "관광지명": names[place_id],
-                    })
-                st.session_state.itinerary = updated
-                st.session_state.editor_version += 1
-                clear_result()
-                st.rerun()
-            except (ValueError, TypeError):
-                st.error("날짜와 관광지를 확인하고 시간을 10:00 같은 형식으로 입력해 주세요.")
-        st.caption("표를 편집한 뒤 ‘일정 수정 저장’을 눌러 주세요. 일정은 현재 세션에만 저장됩니다.")
-    else:
-        st.info("일정을 추가하거나 아래에서 기준 관광지를 직접 선택하세요.")
-
-
-    # 5. 추천 위치와 기준 관광지 선택
-    st.header("2. 대체 관광지 추천")
-    modes = {"기존 일정 위치": "itinerary", "현재 위치": "current", "두 위치 모두": "both"}
-    mode = modes[st.radio("추천 위치 기준", list(modes))]
-    use_theme = st.checkbox("기존 관광지와 비슷한 테마로 추천받기") if mode == "current" else True
-    attraction_id = None
-    schedule_context = None
-    if use_theme:
-        use_schedule = bool(st.session_state.itinerary) and st.checkbox("저장한 일정에서 기준 관광지 선택", value=True)
-        if use_schedule:
-            itinerary = st.session_state.itinerary
-            index = st.selectbox("변경할 일정", list(range(len(itinerary))),
-                                 format_func=lambda i: f"{i + 1}. {itinerary[i]['날짜']} {itinerary[i]['시간']} · {itinerary[i]['관광지명']}")
-            item = itinerary[index]
-            attraction_id = item["관광지ID"]
-            schedule_context = (index, item["날짜"], item["시간"], attraction_id)
-            st.caption("선택한 일정의 대체 후보를 찾습니다. 일정은 자동으로 변경하지 않습니다.")
-            if st.button("날씨를 반영한 대체 장소 추천"):
-                with st.spinner("최대 20개 후보의 방문 시간 예보를 확인하고 있어요..."):
-                    weather_result = recommend_weather_places(item["관광지ID"], item["날짜"], item["시간"])
-                st.session_state.weather_map_result = {"context": schedule_context, "result": weather_result}
-            stored_weather = st.session_state.get("weather_map_result")
-            if stored_weather and stored_weather["context"] == schedule_context:
-                weather_result = stored_weather["result"]
-                show_recommendation_map(attraction_id, weather_result["items"], key="weather_recommendation_map")
-                original = weather_result["source"]["suitability"]
-                st.write(f"기존 관광지: {original['판정']}")
-                st.write(" / ".join(original["이유"]))
-                st.caption("반경 30km · 최대 5곳 · 보통 후보 보충 · NUBI 자체 기준 v0.1")
-                if not weather_result["items"]:
-                    st.info("조건에 맞는 날씨 추천 후보가 없습니다. 예보 조회 상태와 방문 날짜를 확인하세요.")
-                for candidate in weather_result["items"]:
-                    st.write(f"{candidate['관광지명']} · {candidate['날씨적합도']} · {candidate['거리_km']:.1f}km")
-                    st.caption(" / ".join(candidate["suitability"]["이유"]))
-                st.caption("출처: [Open-Meteo](https://open-meteo.com/) · 예보를 조회한 상위 후보 내 추천입니다. 일정은 자동으로 바꾸지 않습니다.")
-            if st.button("선택한 일정 날씨 조회"):
-                with st.spinner("방문 시간의 예보를 조회하고 있어요..."):
-                    forecast = get_attraction_weather(item["관광지ID"], item["날짜"], item["시간"])
-                st.caption("날씨 출처: [Open-Meteo](https://open-meteo.com/)")
-                if forecast["status"] == "unavailable":
-                    st.info(forecast["message"])
-                else:
-                    st.write(f"{forecast['관광지명']} · {forecast['weather_description']}")
-                    st.caption(f"방문: {forecast['requested_time']} / 예보: {forecast['forecast_time']}")
-                    weather_labels = {"temperature_2m": "기온", "precipitation_probability": "강수 확률",
-                                      "precipitation": "총 강수량", "rain": "비", "snowfall": "강설량",
-                                      "wind_speed_10m": "풍속"}
-                    st.dataframe(pd.DataFrame([
-                        {"항목": label, "값": "자료 없음" if forecast["values"][key] is None else str(forecast["values"][key]),
-                         "단위": forecast["units"][key]} for key, label in weather_labels.items()
-                    ]), hide_index=True)
-                    st.caption("강수량·강수 확률·강설량은 표시된 예보 시각 이전 1시간 기준입니다. 적합도는 공식 특보가 아닌 NUBI 자체 기준 v0.1입니다.")
+    st.html('<div class="page-kicker">MY JOURNEY</div>')
+    st.header("나의 여행")
+    st.write("여행의 흐름을 한눈에 보고, 날씨와 취향에 맞게 일정을 다듬어보세요.")
+    trip = st.session_state.itinerary
+    if trip:
+        days = sorted({item["날짜"] for item in trip})
+        trip_regions = sorted({str(attractions.loc[attractions["관광지ID"] == item["관광지ID"], "지역"].iloc[0])
+                               for item in trip if item["관광지ID"] in names})
+        st.html('<div class="trip-summary">'
+                f'<div><small>여행 기간</small><strong>{escape(days[0])} — {escape(days[-1])}</strong></div>'
+                f'<div><small>방문 관광지</small><strong>{len(trip)}곳</strong></div>'
+                f'<div><small>여행 지역</small><strong>{escape(" · ".join(trip_regions))}</strong></div></div>')
+    timeline, settings_column = st.columns([62, 38], gap="large")
+    with settings_column, st.container(key='recommend_panel'):
+        st.subheader('여행지 추천')
+        purpose = st.segmented_control('추천 목적', ['새로운 여행지', '대체 여행지'], default='새로운 여행지', key='recommend_purpose', label_visibility='collapsed', width='stretch') or '새로운 여행지'
+        is_new = purpose == '새로운 여행지'
+        st.caption('담아둔 여행지와 비슷한 새로운 장소를 찾아보세요.' if is_new else '기존 일정의 관광지를 다른 장소로 변경합니다.')
+        if not trip:
+            st.info('지역 탐색에서 여행지를 먼저 담아주세요.')
         else:
-            attraction_id = st.selectbox("기준 관광지", list(labels), format_func=labels.get)
-
-    user_lat = user_lon = None
-    if mode in ("current", "both"):
-        st.caption("좌표를 직접 입력하세요. 기본값은 현재 위치가 아닌 봉포해변 테스트 좌표입니다.")
-        left, right = st.columns(2)
-        with left:
-            user_lat = st.number_input("위도", min_value=-90.0, max_value=90.0, value=38.244892, format="%.6f")
-        with right:
-            user_lon = st.number_input("경도", min_value=-180.0, max_value=180.0, value=128.572088, format="%.6f")
-
-
-    # 6. 거리와 실내외 조건
-    max_distance = None
-    if st.checkbox("최대 거리 설정", value=True):
-        max_distance = st.number_input("최대 거리(km)", min_value=1.0, value=30.0, step=5.0)
-    if mode == "both":
-        st.caption("두 위치에서 각각 제한 거리 이내여야 하며, 점수에는 평균 거리를 사용합니다.")
-    indoor = st.selectbox("실내외 조건", ["전체", "실내", "실외"])
-    top_n = st.slider("추천 개수", 1, 10, 5)
-
-
-    # 7. 월별 자료는 실시간 예보와 구분해서 테스트
-    @st.cache_data
-    def load_available_months():
-        data = pd.read_csv(DATA_PATH, usecols=["일시"], encoding="utf-8")
-        return sorted(data["일시"].dropna().unique().tolist())
-
-
-    month = None
-    include_normal = False
-    with st.expander("월별 날씨 초안 테스트"):
-        use_month = st.checkbox("저장된 월별 자료로 날씨 필터 시험하기")
-        st.caption("여행 날짜의 예보가 아닙니다. 과거 월별 자료로 추천 규칙만 확인합니다.")
-        if use_month:
-            month = st.selectbox("테스트할 월", load_available_months())
-            include_normal = st.checkbox("적합한 후보가 부족하면 보통 후보로 보충")
-
-
-    # 8. 버튼을 누를 때 추천 실행
-    conditions = dict(attraction_id=attraction_id, top_n=top_n, user_lat=user_lat,
-                      user_lon=user_lon, location_mode=mode, max_distance_km=max_distance,
-                      indoor_preference=None if indoor == "전체" else indoor,
-                      month=month, include_normal=include_normal)
-    context = {"conditions": conditions.copy(), "schedule": schedule_context}
-    if st.button("추천받기", type="primary"):
-        try:
-            with st.spinner("추천 관광지를 찾고 있어요..."):
-                result = recommend_attractions(**conditions)
-            st.session_state.recommendation_result = result
-            st.session_state.recommendation_conditions = context
-        except ValueError as error:
-            st.error(str(error))
-            clear_result()
-
-
-    # 9. 사용자에게 필요한 항목만 표시
-    result = st.session_state.recommendation_result
-    saved = st.session_state.recommendation_conditions
-    if result is not None:
-        st.header("3. 추천 결과")
-        if context != saved:
-            st.info("입력 조건이 바뀌었습니다. ‘추천받기’를 다시 눌러 주세요.")
-        previous = saved["conditions"]
-        st.caption(f"{previous['month']} 월별 초안 기준 — 실제 여행 날짜의 예보가 아닙니다."
-                   if previous["month"] else "이 결과는 날씨를 반영하지 않았습니다.")
-        if result.empty:
-            st.warning("조건에 맞는 관광지가 없습니다. 거리나 실내외 조건을 조정해 보세요.")
-        else:
-            columns = {"관광지명": "관광지", "테마명": "테마", "실내구분": "실내외", "날씨적합도": "날씨 판정"}
-            if previous["location_mode"] == "both":
-                columns.update({"현재위치거리_km": "현재 위치에서(km)",
-                                "일정위치거리_km": "기존 관광지에서(km)", "거리_km": "평균 거리(km)"})
+            saved_ids = list(dict.fromkeys(row['관광지ID'] for row in trip))
+            mode, user_lat, user_lon = 'itinerary', None, None
+            item = None
+            if is_new:
+                basis = st.selectbox('기준 관광지', ['all'] + saved_ids, format_func=lambda value: '담은 관광지 전체' if value == 'all' else names[value])
+                selected_date = st.date_input('방문 예정 날짜', value=st.session_state.travel_start, min_value=st.session_state.travel_start, max_value=st.session_state.travel_end, key='plan_date')
+                visit_time = '10:00'
+                source_ids = saved_ids if basis == 'all' else [basis]
             else:
-                columns["거리_km"] = "거리(km)"
-            if previous["attraction_id"] is not None:
-                columns["테마유사도"] = "테마 유사도"
-            columns["추천점수"] = "추천 점수"
-            show_recommendation_map(
-                previous["attraction_id"], result.to_dict("records"), key="recommendation_map",
-                user_location=(previous["user_lat"], previous["user_lon"])
-                if previous["location_mode"] in ("current", "both") else None,
-            )
-            st.dataframe(result[list(columns)].rename(columns=columns).round(2), hide_index=True)
-            st.caption("거리는 좌표로 계산한 값이며 실제 도로 이동거리와 다릅니다.")
-        with st.expander("추천 기준 보기"):
-            st.write(f"기준 관광지가 있으면 테마 유사도 {THEME_WEIGHT:.0%}, 거리 점수 {DISTANCE_WEIGHT:.0%}로 계산합니다. 기준 관광지가 없으면 가까운 순으로 추천합니다.")
-            st.write("날씨 필터를 쓰면 적합 후보가 우선입니다. 보통 후보 보충을 선택한 경우에만 부족한 자리를 채웁니다.")
-            st.caption("가중치는 초기 테스트 기준이며 결과를 보면서 조정할 예정입니다.")
+                sid = st.selectbox('변경할 기존 일정', [row['일정ID'] for row in trip],
+                                  format_func=lambda value: next(f"{row['날짜']} {row['시간']} · {row['관광지명']}" for row in trip if row['일정ID'] == value))
+                item = next(row for row in trip if row['일정ID'] == sid)
+                basis = sid
+                source_ids = [item['관광지ID']]
+                selected_date, visit_time = date.fromisoformat(item['날짜']), item['시간']
+                modes = {'기존 관광지 주변':'itinerary', '현재 위치 주변':'current', '두 위치 모두 고려':'both'}
+                mode = modes[st.radio('추천 위치 기준', list(modes), key='replacement_location')]
+                if mode in ('current', 'both'):
+                    st.caption('실제 현재 위치의 좌표를 입력하세요. 자동으로 수집하지 않습니다.')
+                    lat_column, lon_column = st.columns(2)
+                    user_lat = lat_column.number_input('위도', -90.0, 90.0, 38.244892, format='%.6f')
+                    user_lon = lon_column.number_input('경도', -180.0, 180.0, 128.572088, format='%.6f')
+                if st.button('선택한 일정 날씨 조회'):
+                    with st.spinner('방문 시간의 예보를 확인하고 있어요...'):
+                        forecast = get_attraction_weather(item['관광지ID'], item['날짜'], item['시간'])
+                    st.session_state.setdefault('trip_weather', {})[(item['관광지ID'], item['날짜'], item['시간'])] = forecast
+                forecast = st.session_state.get('trip_weather', {}).get((item['관광지ID'], item['날짜'], item['시간']))
+                if forecast:
+                    with st.expander('조회한 날씨'):
+                        if forecast['status'] == 'unavailable':
+                            st.info(forecast['message'])
+                        else:
+                            st.write(forecast['weather_description'])
+                            st.caption(f"예보 {forecast['forecast_time']} · 출처 Open-Meteo")
+                            st.dataframe(pd.DataFrame([{'항목': key, '값': str(value), '단위':forecast['units'].get(key, '')} for key, value in forecast['values'].items()]), hide_index=True)
+            max_distance = None
+            if st.checkbox('최대 거리 설정', value=True):
+                max_distance = st.number_input('최대 거리(km)', min_value=1.0, value=30.0, step=5.0)
+            indoor = st.segmented_control('실내외 조건', ['전체', '실내', '실외'],
+                                          default='전체', key='recommend_indoor', width='stretch') or '전체'
+            weather_supported = mode == 'itinerary'
+            use_weather = st.checkbox('방문 날짜의 날씨 반영', value=False, disabled=not weather_supported)
+            use_weather = use_weather and weather_supported
+            if not weather_supported:
+                st.caption('현재 위치 기반 추천에서는 날씨를 반영하지 않습니다.')
+            top_n = st.slider('추천 개수', 1, 10, 5)
+            month, include_normal = None, False
+            if not is_new and not use_weather:
+                with st.expander('과거 월별 규칙 테스트'):
+                    if st.checkbox('과거 월별 날씨 조건 적용'):
+                        available = sorted(pd.read_csv(DATA_PATH, usecols=['일시'])['일시'].dropna().unique())
+                        month = st.selectbox('참고할 월', available)
+                        include_normal = st.checkbox('보통 후보로 보충')
+                        st.caption('방문 날짜의 예보가 아닌 과거 월별 규칙 테스트입니다.')
+            context = (purpose, deepcopy(trip), basis, selected_date.isoformat(), mode, user_lat, user_lon, max_distance, indoor, use_weather, top_n, month, include_normal)
+            if st.button(f'{purpose} 추천받기', type='primary', use_container_width=True):
+                combined, notices = [], []
+                now = datetime.now(KST)
+                visit = datetime.combine(selected_date, time.fromisoformat(visit_time), tzinfo=KST)
+                forecast_range = visit > now and selected_date <= now.date() + timedelta(days=15)
+                try:
+                    with st.spinner('추천 관광지를 찾고 있어요...'):
+                        for source_id in source_ids:
+                            source = attractions[attractions['관광지ID'] == source_id].iloc[0]
+                            if use_weather and forecast_range:
+                                weather_result = recommend_weather_places(source_id, selected_date.isoformat(), visit_time,
+                                    top_n=10 if is_new else top_n, max_distance_km=max_distance,
+                                    indoor_preference=None if indoor == '전체' else indoor)
+                                rows = weather_result['items']
+                                notices.append(f"{visit_time} 시간별 예보 · Open-Meteo · " + weather_result['message'])
+                                # 조회 실패를 과거 예보나 적합으로 바꾸지 않는다.
+                            elif is_new or (use_weather and not forecast_range):
+                                candidates = recommend_trip_candidates(source['지역'], selected_date.isoformat(),
+                                    preferred_theme=source['테마명'], previous_id=source_id,
+                                    excluded_ids=saved_ids if is_new else [source_id])
+                                if not use_weather:
+                                    candidates['추천점수'] = candidates['기본점수']
+                                    candidates = candidates.sort_values(['추천점수', '거리_km', '관광지ID'], ascending=[False, True, True])
+                                    candidates['과거적합비율'] = None
+                                if max_distance is not None:
+                                    candidates = candidates[candidates['거리_km'] <= max_distance]
+                                if indoor != '전체':
+                                    candidates = candidates[candidates['실내구분'] == indoor]
+                                rows = candidates.head(top_n).to_dict('records')
+                                notices.append('같은 지역의 과거 적합 비율·테마·거리 기반 추천입니다. 과거 비율은 미래 예보 확률이 아닙니다.' if use_weather else '같은 지역의 테마·거리 기반 추천입니다. 날씨는 반영하지 않았습니다.')
+                            else:
+                                rows = recommend_attractions(source_id, top_n=top_n, location_mode=mode,
+                                    user_lat=user_lat, user_lon=user_lon, max_distance_km=max_distance,
+                                    indoor_preference=None if indoor == '전체' else indoor,
+                                    month=month, include_normal=include_normal).to_dict('records')
+                                notices.append(f'{month} 과거 월별 규칙 테스트' if month else '테마·거리 기반 추천 · 날씨 미반영')
+                            for row in rows:
+                                if not is_new or row['관광지ID'] not in saved_ids:
+                                    row['기준관광지명'] = source['관광지명']
+                                    combined.append(row)
+                    if is_new and combined:
+                        # 각 기준 장소의 기존 순위를 합치고, 같은 후보는 한 번만 보여준다.
+                        combined.sort(key=lambda row: (0 if row.get('날씨적합도') == '적합' else 1, -row['추천점수'], row['거리_km']))
+                        seen, unique = set(), []
+                        for row in combined:
+                            if row['관광지ID'] not in seen:
+                                unique.append(row)
+                                seen.add(row['관광지ID'])
+                        combined = unique[:top_n]
+                    st.session_state.trip_recommendation = {'context':context, 'items':combined, 'notices':list(dict.fromkeys(notices))}
+                    st.session_state.pop('similar_add_open', None)
+                    st.session_state.pop('trip_change_proposal', None)
+                except ValueError as error:
+                    st.error(str(error))
+                    st.session_state.pop('trip_recommendation', None)
+            stored = st.session_state.get('trip_recommendation')
+            if stored and stored['context'] == context:
+                with st.container(height=420, key='similar_results'):
+                    for notice in stored['notices']:
+                        st.caption(notice)
+                    if not stored['items']:
+                        st.info('조건에 맞는 관광지가 없습니다.')
+                    for rank, candidate in enumerate(stored['items'], 1):
+                        place_id = candidate['관광지ID']
+                        show_place(attractions[attractions['관광지ID'] == place_id].iloc[0])
+                        st.caption(f"추천 {rank} · {candidate['거리_km']:.1f}km · 테마 유사도 {candidate['테마유사도']:.2f}")
+                        st.caption(candidate.get('날씨적합도', '과거 자료 참고' if use_weather else '날씨 미반영'))
+                        ratio = candidate.get('과거적합비율')
+                        if pd.notna(ratio):
+                            st.caption(f'과거 적합 비율 {ratio:.1%} · 미래 예보 확률 아님')
+                        reasons = candidate.get('suitability', {}).get('이유', [])
+                        if reasons:
+                            st.caption(' · '.join(reasons))
+                        if is_new:
+                            added = place_id in saved_ids
+                            if st.button('추가 완료' if added else '내 여행에 추가', key=f'open_similar_{place_id}', disabled=added):
+                                st.session_state.similar_add_open = place_id
+                            if not added and st.session_state.get('similar_add_open') == place_id:
+                                with st.form(f'similar_add_{place_id}'):
+                                    add_date = st.date_input('방문 날짜', value=selected_date, min_value=st.session_state.travel_start, max_value=st.session_state.travel_end)
+                                    add_time = st.time_input('방문 시간', value=time(10, 0))
+                                    if st.form_submit_button('일정에 추가하기'):
+                                        add_schedule(place_id, add_date, add_time)
+                                        new_context = list(context)
+                                        new_context[1] = deepcopy(st.session_state.itinerary)
+                                        stored['context'] = tuple(new_context)
+                                        st.session_state.trip_recommendation = stored
+                                        st.session_state.pop('similar_add_open', None)
+                                        st.rerun()
+                        elif st.button('일정 변경', key=f'replace_{place_id}'):
+                            temporary_state = {'last_recommendation': {'snapshot':deepcopy(trip), 'items':stored['items'],
+                                'arguments':{'attraction_id':item['관광지ID']}, 'tool':'recommend_places'}}
+                            propose_itinerary_change(item['일정ID'], rank, trip, temporary_state)
+                            st.session_state.trip_change_proposal = temporary_state['pending_change']
+                        st.divider()
+                    proposal = st.session_state.get('trip_change_proposal')
+                    if not is_new and proposal:
+                        st.write(f"{proposal['before']['관광지명']} → {proposal['after']['관광지명']}")
+                        st.caption('날짜와 시간을 유지합니다. 확인해야 변경됩니다.')
+                        if st.button('변경 확정', type='primary'):
+                            try:
+                                st.session_state.itinerary = apply_itinerary_change(trip, proposal)
+                                st.session_state.editor_version += 1
+                                clear_result()
+                                st.session_state.pop('trip_change_proposal', None)
+                                st.rerun()
+                            except ValueError as error:
+                                st.error(str(error))
+                        if st.button('변경 취소', key='trip_change_cancel'):
+                            st.session_state.pop('trip_change_proposal', None)
+                            st.rerun()
+                    if not is_new and stored['items']:
+                        with st.expander('추천 지도'):
+                            show_recommendation_map(item['관광지ID'], stored['items'], key='trip_recommend_map', height=260,
+                                user_location=(user_lat,user_lon) if mode in ('current','both') else None)
 
-    # 추천을 적용할 때도 현재 조건과 일정이 같은지 확인한다.
-    if result is not None and not result.empty and schedule_context is not None and context == saved:
-        choices = result["관광지ID"].tolist()
-        replacement = st.selectbox("일정에 넣을 대체 관광지", choices, format_func=labels.get)
-        if st.button("선택한 관광지로 일정 변경"):
-            index = schedule_context[0]
-            st.session_state.itinerary[index].update({
-                "관광지ID": replacement, "관광지명": names[replacement],
-            })
-            st.session_state.editor_version += 1
-            clear_result()
-            st.session_state.trip_notice = "날짜와 시간을 유지하고 관광지를 변경했습니다."
-            st.rerun()
 
+    with timeline, st.container(key="trip_timeline"):
+        st.subheader("여행 일정")
+        if not st.session_state.itinerary:
+            st.info("아직 담은 여행지가 없어요. 지역 탐색이나 일정 추가에서 첫 여행지를 골라보세요.")
+        for day_number, day in enumerate(sorted({x["날짜"] for x in st.session_state.itinerary}), 1):
+            st.html(f'<div class="day-label">DAY {day_number:02d}<small>{escape(day)} · {"월화수목금토일"[date.fromisoformat(day).weekday()]}요일</small></div>')
+            day_items = sorted([x for x in st.session_state.itinerary if x["날짜"] == day], key=lambda x:x["시간"])
+            for item in day_items:
+                sid = item["일정ID"]
+                with st.container(border=True, key=f"stop_{sid}"):
+                    st.html(f'<div class="timeline-time">{escape(item["시간"])}</div>')
+                    place = attractions[attractions["관광지ID"] == item["관광지ID"]]
+                    details, edit_button = st.columns([4, 1.4], vertical_alignment='center')
+                    with details:
+                        if not place.empty:
+                            show_place(place.iloc[0], compact=True)
+                    with edit_button:
+                        if st.button('일정 수정', key=f'edit_open_{sid}'):
+                            st.session_state.pop('delete_confirm', None)
+                            st.session_state.editing_schedule = sid
+                    forecast = st.session_state.get("trip_weather", {}).get((item["관광지ID"], day, item["시간"]))
+                    weather_result = st.session_state.get("weather_map_result")
+                    if not forecast and weather_result:
+                        context = weather_result["context"]
+                        if context[1:] == (day, item["시간"], item["관광지ID"]):
+                            forecast = weather_result["result"]["source"]["forecast"]
+                    if forecast:
+                        if forecast["status"] == "unavailable":
+                            st.caption(forecast["message"])
+                        elif not place.empty:
+                            judgement = judge_hourly(forecast, place.iloc[0]["실내구분"])
+                            st.write(f"{forecast['weather_description']} · {judgement['판정']}")
+                            st.caption(" · ".join(judgement["이유"]))
+                            st.caption(f"예보 {forecast['forecast_time']} · [Open-Meteo](https://open-meteo.com/)")
+                    else:
+                        st.caption("날씨 미조회")
+            with st.expander(f"{day_number}일차 지도", expanded=False):
+                show_recommendation_map(None, day_items, key=f"trip_map_{day}", height=280, connect_order=True)
+        with st.expander("일정 한 번에 편집"):
+            # 4. 일정 수정: 이름을 선택하면 ID도 함께 바꿔서 저장
+            if st.session_state.itinerary:
+                rows = [{"날짜": date.fromisoformat(item["날짜"]), "시간": item["시간"],
+                         "관광지": labels[item["관광지ID"]]} for item in st.session_state.itinerary]
+                with st.form("edit_schedule"):
+                    edited = st.data_editor(
+                        pd.DataFrame(rows), hide_index=True, num_rows="dynamic",
+                        key=f"schedule_editor_{st.session_state.editor_version}",
+                        column_config={
+                            "날짜": st.column_config.DateColumn("날짜", required=True),
+                            "시간": st.column_config.TextColumn("시간", help="예: 10:00 (24시간 형식)", required=True),
+                            "관광지": st.column_config.SelectboxColumn("관광지", options=list(ids_by_label), required=True),
+                        },
+                    )
+                    save = st.form_submit_button("일정 수정 저장")
+                if save:
+                    try:
+                        updated = []
+                        for _, row in edited.iterrows():
+                            if row.isna().any():
+                                raise ValueError("날짜, 시간, 관광지를 모두 입력해 주세요.")
+                            parsed_time = datetime.strptime(str(row["시간"]).strip(), "%H:%M")
+                            place_id = ids_by_label.get(row["관광지"])
+                            if place_id is None:
+                                raise ValueError("목록에 있는 관광지를 선택해 주세요.")
+                            updated.append({
+                                "일정ID": uuid4().hex, "날짜": pd.Timestamp(row["날짜"]).date().isoformat(),
+                                "시간": parsed_time.strftime("%H:%M"),
+                                "관광지ID": place_id, "관광지명": names[place_id],
+                            })
+                        st.session_state.itinerary = updated
+                        st.session_state.editor_version += 1
+                        clear_result()
+                        st.rerun()
+                    except (ValueError, TypeError):
+                        st.error("날짜와 관광지를 확인하고 시간을 10:00 같은 형식으로 입력해 주세요.")
+                st.caption("표를 편집한 뒤 ‘일정 수정 저장’을 눌러 주세요. 일정은 현재 세션에만 저장됩니다.")
+            else:
+                st.info("일정을 추가하거나 아래에서 기준 관광지를 직접 선택하세요.")
+
+
+
+
+    if st.session_state.get('editing_schedule'):
+        edit_trip_item(st.session_state.editing_schedule)
 
 # 7. AI 전용 화면
 else:
-    st.header("✦ NUBI AI")
-    st.write("여행 일정을 이해하고 변경 이유를 설명하는 기능을 준비하고 있어요.")
-    st.info(
-        "Gemini가 저장된 일정과 방문 시간의 예보를 조회할 수 있습니다. "
-        "예보 기반 적합도와 대체 추천을 제공합니다. 채팅에서 변경안을 만든 뒤 변경 적용 버튼으로 일정을 바꿀 수 있습니다."
-    )
-    show_chatbot()
+    st.html('<div class="page-kicker">YOUR TRAVEL COMPANION</div>')
+    st.header("NUBI AI")
+    st.write("여행 일정을 함께 만들고, 날씨에 맞는 대체 여행지를 찾아보세요.")
+    trip_panel, chat_panel = st.columns([28, 72], gap='medium')
+    with trip_panel, st.container(border=True, key="ai_trip"):
+        st.subheader('내 여행')
+        saved = st.session_state.itinerary
+        if saved:
+            saved_regions = sorted({str(attractions.loc[attractions['관광지ID'] == row['관광지ID'], '지역'].iloc[0]) for row in saved if row['관광지ID'] in names})
+            st.caption(' · '.join(saved_regions))
+            for number, day in enumerate(sorted({row['날짜'] for row in saved}), 1):
+                st.html(f'<div class="mini-day">DAY {number:02d} · {escape(day)}</div>')
+                rows = sorted([row for row in saved if row['날짜'] == day], key=lambda row: row['시간'])
+                for order, row in enumerate(rows, 1):
+                    st.html(f'<div class="mini-stop"><small>{order}. {escape(row["시간"])}</small>{escape(row["관광지명"])}</div>')
+            show_chat_trip_map(saved, 'chat_saved_map', height=200)
+        else:
+            st.caption('저장한 일정이 없어요. 여행 날짜와 지역을 알려주세요.')
+        st.button('내 여행 자세히 보기', on_click=go_to_page, args=('내 여행',), use_container_width=True)
+    with chat_panel, st.container(border=True, key='ai_panel'):
+        show_chatbot()
