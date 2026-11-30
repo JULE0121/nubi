@@ -9,11 +9,15 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 
+CHAT_MODEL = "gemini-3.5-flash-lite"
+
+
 class ToolCallLimitError(RuntimeError):
     """도구 실행이 반복될 때 사용자에게 안내할 오류."""
 
 
 system_instruction = """
+답변에는 불필요한 이모지나 장식용 기호를 사용하지 마세요.
 새 여행 일정 생성 요청은 generate_itinerary를 호출하세요. 지역과 연도를 포함한 시작일·종료일을 확인하세요.
 지역이 없으면 질문하고, 테마 미지정은 None으로 두세요. 날짜가 모호하면 임의로 확정하지 마세요.
 초안의 장소·순서·날짜·시간은 도구 결과만 사용하세요. 빈 일정이나 부족한 후보도 그대로 설명하세요.
@@ -64,7 +68,7 @@ def get_client():
 def create_chat_session(history=None):
     client = get_client()
     return client.chats.create(
-        model="gemini-3.5-flash",
+        model=CHAT_MODEL,
         history=history,
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
