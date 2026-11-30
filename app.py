@@ -1043,7 +1043,7 @@ def find_alternatives(place_id, place_name):
         result = recommend_attractions(
             attraction_id=place_id,
             top_n=5,
-            max_distance_km=30,
+            max_distance_km=10,
         )
 
         st.session_state.design_recommendations = result
@@ -1272,12 +1272,12 @@ elif page == "내 여행":
                             st.caption(f"예보 {forecast['forecast_time']} · 출처 Open-Meteo")
                             st.dataframe(pd.DataFrame([{'항목': key, '값': str(value), '단위':forecast['units'].get(key, '')} for key, value in forecast['values'].items()]), hide_index=True)
             if is_new:
-                max_distance = 30.0
+                max_distance = 10.0
                 indoor = '전체'
             else:
                 max_distance = None
                 if st.checkbox('최대 거리 설정', value=True):
-                    max_distance = st.number_input('최대 거리(km)', min_value=1.0, value=30.0, step=5.0)
+                    max_distance = st.number_input('최대 거리(km)', min_value=1.0, value=10.0, step=5.0)
 
                 indoor = st.segmented_control('실내외 조건', ['전체', '실내', '실외'],
                                   default='전체', key='recommend_indoor', width='stretch') or '전체'
